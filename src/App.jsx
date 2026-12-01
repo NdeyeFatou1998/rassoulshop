@@ -4,7 +4,7 @@
  * Gère le routing entre les pages avec React Router :
  * - /              → Page d'accueil (Home)
  * - /shop          → Boutique complète (Shop)
- * - /lookbook      → Galerie visuelle (Lookbook)
+ * - /lookbook      → masqué (redirige vers /)
  * - /product/:id   → Fiche détail produit (ProductDetail)
  * - /cart          → Panier d'achat (Cart)
  * - /admin/login   → Connexion admin
@@ -31,7 +31,6 @@ import MobileTabBar from "./components/layout/MobileTabBar";
 import FloatingCart from "./components/ui/FloatingCart";
 import Home from "./pages/Home";
 import Shop from "./pages/Shop";
-import Lookbook from "./pages/Lookbook";
 import ProductDetail from "./pages/ProductDetail";
 import Cart from "./pages/Cart";
 import Checkout from "./pages/Checkout";
@@ -97,7 +96,7 @@ function AnimatedRoutes() {
           <Route path="/" element={<Home />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/coffrets" element={<CoffretsShop />} />
-          <Route path="/lookbook" element={<Lookbook />} />
+          <Route path="/lookbook" element={<Navigate to="/" replace />} />
           <Route path="/product/:id" element={<ProductDetail />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />

@@ -47,7 +47,6 @@ export default function Footer() {
                 { label: "Boutique", path: "/shop" },
                 { label: "Coffrets", path: "/coffrets" },
                 { label: "Box Cadeau", path: "/gift-boxes" },
-                { label: "Lookbook", path: "/lookbook" },
               ].map((link) => (
                 <Link
                   key={link.path}
