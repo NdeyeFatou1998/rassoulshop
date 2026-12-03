@@ -7,7 +7,8 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Truck, Phone, MapPin, User, Mail, CheckCircle, ShoppingBag } from "lucide-react";
 import { useCart } from "../context/CartContext";
-import { getProductUnitPrice } from "../utils/pricing";
+import { getCartLinePricing } from "../utils/pricing";
+import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
 import { formatVariantsLabel } from "../utils/cartLine";
@@ -22,6 +23,7 @@ const labelCls =
 
 export default function Checkout() {
   const { cart, cartTotal, clearCart } = useCart();
+  const promotions = usePromotions();
 
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", phone: "", address: "", notes: "",
@@ -76,14 +78,19 @@ export default function Checkout() {
       return;
     }
 
-    const items = cart.map(({ product, quantity, personalization, variants }) => {
-      const unitPrice = getProductUnitPrice(product);
+    const items = cart.map((line) => {
+      const { product, quantity, personalization, variants } = line;
+      const pricing = getCartLinePricing(line, promotions);
+      const unitPrice = pricing.finalPrice;
       const variantList = Array.isArray(variants) ? variants : [];
       return {
         id: product.id,
         title: product.title,
         price: unitPrice,
         unit_price: unitPrice,
+        ...(pricing.hasDiscount
+          ? { original_price: pricing.listPrice, discount_percent: pricing.discountPercent }
+          : {}),
         promo_active: product.promo_active,
         promo_price: product.promo_price,
         quantity,
@@ -396,7 +403,10 @@ export default function Checkout() {
               </div>
 
               <div className="space-y-3 mb-5 pb-4 border-b border-black/[0.08] max-h-52 overflow-y-auto">
-                {cart.map(({ product, quantity, personalization, variants, lineKey }) => (
+                {cart.map((line) => {
+                  const { product, quantity, personalization, variants, lineKey } = line;
+                  const pricing = getCartLinePricing(line, promotions);
+                  return (
                   <div key={lineKey || product.id} className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg overflow-hidden bg-neutral-100 flex-shrink-0 border border-black/[0.06]">
                       <img
@@ -422,11 +432,17 @@ export default function Checkout() {
                       )}
                       <p className="text-[10px] text-neutral-500">×{quantity}</p>
                     </div>
-                    <span className="text-xs font-semibold text-[#0a0a0a] flex-shrink-0">
-                      {(getProductUnitPrice(product) * quantity).toLocaleString("fr-FR")}
+                    <span className="text-xs font-semibold text-[#0a0a0a] flex-shrink-0 text-right">
+                      {(pricing.finalPrice * quantity).toLocaleString("fr-FR")}
+                      {pricing.hasDiscount && (
+                        <span className="block text-[10px] font-normal text-neutral-400 line-through">
+                          {(pricing.listPrice * quantity).toLocaleString("fr-FR")}
+                        </span>
+                      )}
                     </span>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="space-y-2 mb-5">

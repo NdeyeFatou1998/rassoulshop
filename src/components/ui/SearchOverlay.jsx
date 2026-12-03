@@ -10,6 +10,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { fetchCategoriesFull, fetchGiftBoxes, fetchProducts } from "../../services/api";
 import { COFFRETS_CATEGORY_SLUG, GIFT_BOX_CATEGORY_SLUG, isHiddenShopCategory, productInCategory } from "../../constants/categories";
 import { getSearchTerms, matchesCategory, matchesGiftBox, matchesProduct } from "../../utils/catalogSearch";
+import { usePromotions } from "../../context/PromotionsContext";
+import { getGiftBoxPricing, getProductPricing } from "../../utils/pricing";
 
 const GOLD = "#D7A12B";
 const FALLBACK_PRODUCT_IMAGE = "/assets/images/WhatsApp Image 2026-03-24 at 01.34.16.jpeg";
@@ -28,7 +30,7 @@ function SearchItems({ title, items, icon: Icon, onClose }) {
         {title}
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {items.map(({ path, name, image, category, price }) => (
+        {items.map(({ path, name, image, category, price, listPrice }) => (
           <Link key={path} to={path} onClick={onClose} className={RESULT_LINK}>
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-[#2a2416]">
               {image ? (
@@ -44,6 +46,11 @@ function SearchItems({ title, items, icon: Icon, onClose }) {
                 <p className="text-[11px] font-bold mt-1 text-[#f0ead8]">
                   {Number(price).toLocaleString("fr-FR")}
                   <span className="text-[8px] ml-0.5 text-white/55">FCFA</span>
+                  {listPrice > price && (
+                    <span className="ml-1.5 text-[9px] font-normal text-white/40 line-through">
+                      {Number(listPrice).toLocaleString("fr-FR")}
+                    </span>
+                  )}
                 </p>
               )}
             </div>
@@ -56,6 +63,7 @@ function SearchItems({ title, items, icon: Icon, onClose }) {
 
 export default function SearchOverlay({ open, onClose }) {
   const navigate = useNavigate();
+  const promotions = usePromotions();
   const [query, setQuery] = useState("");
   const [catalog, setCatalog] = useState(null);
   const inputRef = useRef(null);
@@ -111,21 +119,27 @@ export default function SearchOverlay({ open, onClose }) {
     const results = isCoffret ? coffrets : products;
     const limit = isCoffret ? 4 : hasQuery ? 8 : 6;
     if (results.length >= limit) continue;
+    const pricing = getProductPricing(product, promotions);
     results.push({
       path: `/product/${product.id}`,
       name: product.title,
       image: product.image || FALLBACK_PRODUCT_IMAGE,
       category: product.category_name || categoryNames.get(product.category_slug || product.category) || product.category,
-      price: product.promo_active && product.promo_price ? product.promo_price : product.price,
+      price: pricing.finalPrice,
+      listPrice: pricing.listPrice,
     });
   }
 
-  const giftBoxes = matchedGiftBoxes.slice(0, hasQuery ? 4 : 3).map((box) => ({
-    path: `/gift-boxes/${box.id}`,
-    name: box.name,
-    image: box.image,
-    price: box.price,
-  }));
+  const giftBoxes = matchedGiftBoxes.slice(0, hasQuery ? 4 : 3).map((box) => {
+    const pricing = getGiftBoxPricing(box.price, promotions);
+    return {
+      path: `/gift-boxes/${box.id}`,
+      name: box.name,
+      image: box.image,
+      price: pricing.finalPrice,
+      listPrice: pricing.listPrice,
+    };
+  });
   const hasResults = matchedCategories.length + products.length + coffrets.length + giftBoxes.length > 0;
 
   return (

@@ -24,6 +24,7 @@ import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-route
 import { useLayoutEffect } from "react";
 import { scrollToTopNow } from "./utils/scroll";
 import { CartProvider } from "./context/CartContext";
+import { PromotionsProvider } from "./context/PromotionsContext";
 import { AuthProvider } from "./context/AuthContext";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
@@ -55,6 +56,7 @@ import AdminCategories from "./pages/admin/AdminCategories";
 import AdminGiftBoxes from "./pages/admin/AdminGiftBoxes";
 import AdminVariants from "./pages/admin/AdminVariants";
 import AdminSettings from "./pages/admin/AdminSettings";
+import AdminPromotions from "./pages/admin/AdminPromotions";
 import AdminDelivery from "./pages/admin/AdminDelivery";
 import AdminPointage from "./pages/admin/AdminPointage";
 
@@ -132,38 +134,41 @@ function PublicLayout() {
 export default function App() {
   return (
     <AuthProvider>
-      <CartProvider>
-        <BrowserRouter>
-          {/* Reset du scroll à chaque changement de route */}
-          <ScrollToTop />
+      <PromotionsProvider>
+        <CartProvider>
+          <BrowserRouter>
+            {/* Reset du scroll à chaque changement de route */}
+            <ScrollToTop />
 
-          <Routes>
-            {/* ---- Routes Admin (layout séparé, pas de Navbar/Footer) ---- */}
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<Navigate to="/admin/dashboard" replace />} />
-              <Route path="dashboard" element={<AdminDashboard />} />
-              <Route path="products" element={<AdminProducts />} />
-              <Route path="lookbook" element={<AdminLookbook />} />
-              <Route path="banner" element={<AdminBanner />} />
-              <Route path="about" element={<AdminAbout />} />
-              <Route path="orders" element={<AdminOrders />} />
-              <Route path="pointage" element={<AdminPointage />} />
-              <Route path="users" element={<AdminUsers />} />
-              <Route path="suivi" element={<AdminSuivi />} />
-              <Route path="assistants" element={<Navigate to="/admin/users" replace />} />
-              <Route path="categories" element={<AdminCategories />} />
-              <Route path="gift-boxes" element={<AdminGiftBoxes />} />
-              <Route path="variants" element={<AdminVariants />} />
-              <Route path="delivery" element={<AdminDelivery />} />
-              <Route path="settings" element={<AdminSettings />} />
-            </Route>
+            <Routes>
+              {/* ---- Routes Admin (layout séparé, pas de Navbar/Footer) ---- */}
+              <Route path="/admin/login" element={<AdminLogin />} />
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<Navigate to="/admin/dashboard" replace />} />
+                <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="products" element={<AdminProducts />} />
+                <Route path="lookbook" element={<AdminLookbook />} />
+                <Route path="banner" element={<AdminBanner />} />
+                <Route path="about" element={<AdminAbout />} />
+                <Route path="orders" element={<AdminOrders />} />
+                <Route path="pointage" element={<AdminPointage />} />
+                <Route path="users" element={<AdminUsers />} />
+                <Route path="suivi" element={<AdminSuivi />} />
+                <Route path="assistants" element={<Navigate to="/admin/users" replace />} />
+                <Route path="categories" element={<AdminCategories />} />
+                <Route path="gift-boxes" element={<AdminGiftBoxes />} />
+                <Route path="variants" element={<AdminVariants />} />
+                <Route path="delivery" element={<AdminDelivery />} />
+                <Route path="promotions" element={<AdminPromotions />} />
+                <Route path="settings" element={<AdminSettings />} />
+              </Route>
 
-            {/* ---- Routes publiques (avec Navbar, Footer, etc.) ---- */}
-            <Route path="/*" element={<PublicLayout />} />
-          </Routes>
-        </BrowserRouter>
-      </CartProvider>
+              {/* ---- Routes publiques (avec Navbar, Footer, etc.) ---- */}
+              <Route path="/*" element={<PublicLayout />} />
+            </Routes>
+          </BrowserRouter>
+        </CartProvider>
+      </PromotionsProvider>
     </AuthProvider>
   );
 }

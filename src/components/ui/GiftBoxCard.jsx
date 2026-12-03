@@ -5,6 +5,8 @@
 
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
+import { usePromotions } from "../../context/PromotionsContext";
+import { getGiftBoxPricing } from "../../utils/pricing";
 
 export const GIFT_BOX_DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
@@ -23,6 +25,7 @@ export const GIFT_BOX_DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponen
 
 export default function GiftBoxCard({ box, index = 0, showBoxBadge = false }) {
   const href = `/gift-boxes/${box.id}`;
+  const pricing = getGiftBoxPricing(box.price, usePromotions());
 
   return (
     <motion.article
@@ -50,6 +53,11 @@ export default function GiftBoxCard({ box, index = 0, showBoxBadge = false }) {
               Box cadeau
             </span>
           )}
+          {pricing.hasDiscount && (
+            <span className="text-[8px] uppercase tracking-[0.12em] font-extrabold px-2 py-0.5 rounded-sm bg-[#c0392b] text-white">
+              -{pricing.discountPercent}%
+            </span>
+          )}
           {box.is_customizable && (
             <span className="text-[8px] uppercase tracking-[0.12em] font-extrabold px-2 py-0.5 rounded-sm bg-[#D7A12B] text-[#0a0a0a]">
               Personnalisable
@@ -59,10 +67,17 @@ export default function GiftBoxCard({ box, index = 0, showBoxBadge = false }) {
       </div>
       <Link to={href} className="block px-2.5 py-2.5 text-center product-card-caption-premium">
         <h3 className="product-card-title-below product-card-title-below--premium line-clamp-1">{box.name}</h3>
-        <span className="product-card-price-below product-card-price-below--premium leading-none whitespace-nowrap">
-          {(Number(box.price) || 0).toLocaleString("fr-FR")}
-          <span className="product-card-price-unit-below"> FCFA</span>
-        </span>
+        <div className="flex items-baseline justify-center gap-1.5 mt-0.5 flex-wrap">
+          <span className="product-card-price-below product-card-price-below--premium leading-none whitespace-nowrap">
+            {pricing.finalPrice.toLocaleString("fr-FR")}
+            <span className="product-card-price-unit-below"> FCFA</span>
+          </span>
+          {pricing.hasDiscount && (
+            <span className="product-card-price-old product-card-price-old--light">
+              {pricing.listPrice.toLocaleString("fr-FR")}
+            </span>
+          )}
+        </div>
       </Link>
     </motion.article>
   );

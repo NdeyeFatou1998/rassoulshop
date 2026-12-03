@@ -8,7 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import {
   LayoutDashboard, Package, Image, FileText, ShoppingCart,
   Users, Tags, Gift, LogOut, Menu, X, ChevronRight, Settings,
-  Layers, ScrollText, Clock, PanelTop, Truck,
+  Layers, ScrollText, Clock, PanelTop, Truck, BadgePercent,
 } from "lucide-react";
 
 const NAV_ITEMS = [
@@ -25,6 +25,7 @@ const NAV_ITEMS = [
   { label: "Box Cadeau", path: "/admin/gift-boxes", icon: Gift },
   { label: "Variantes", path: "/admin/variants", icon: Layers },
   { label: "Livraison", path: "/admin/delivery", icon: Truck },
+  { label: "Promotions", path: "/admin/promotions", icon: BadgePercent },
   { label: "Paramètres", path: "/admin/settings", icon: Settings },
 ];
 

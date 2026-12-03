@@ -25,19 +25,105 @@ export function computeOrderTotal(items) {
   }, 0);
 }
 
-/**
- * Prix unitaire effectif (promo + variante panier)
- */
-export function getProductUnitPrice(product) {
-  if (!product) return 0;
-  if (product._cartUnitPrice != null) {
-    return Number(product._cartUnitPrice) || 0;
-  }
-  const hasPromo = product.promo_active && product.promo_price != null;
-  const base = hasPromo ? product.promo_price : product.price;
-  return Number(base) || 0;
+/* ------------------------------------------------------------------------
+ * Promotions globales (admin → Promotions)
+ *   - personalized : article que le client a demandé à personnaliser
+ *   - general      : tout le reste (produits, coffrets, box cadeaux)
+ * La remise globale ne se cumule pas avec la promo propre d'un produit :
+ * le client paie toujours le prix le plus bas.
+ * ---------------------------------------------------------------------- */
+
+export const NO_PROMOTIONS = {
+  personalized: { active: false, percent: 15 },
+  general: { active: false, percent: 10 },
+};
+
+/** Pourcentage de remise globale applicable (0 si aucune promo active) */
+export function getPromoPercent(promotions, personalized = false) {
+  const group = personalized ? promotions?.personalized : promotions?.general;
+  const percent = Number(group?.percent);
+  return group?.active && percent > 0 && percent < 100 ? percent : 0;
 }
 
-export function getLineTotal(product, quantity) {
-  return getProductUnitPrice(product) * (Number(quantity) || 1);
+/**
+ * @returns {{ listPrice: number, finalPrice: number, discountPercent: number, hasDiscount: boolean }}
+ *   listPrice : prix normal (barré quand une remise s'applique)
+ */
+export function computePromoPrice({ listPrice, ownPrice = null, personalized = false }, promotions) {
+  const list = Math.max(0, Math.round(Number(listPrice) || 0));
+  const candidates = [list];
+  const own = Number(ownPrice);
+  if (ownPrice != null && own > 0 && own < list) candidates.push(Math.round(own));
+  const percent = getPromoPercent(promotions, personalized);
+  if (percent) candidates.push(Math.round((list * (100 - percent)) / 100));
+  const finalPrice = Math.min(...candidates);
+  const hasDiscount = finalPrice < list;
+  return {
+    listPrice: list,
+    finalPrice,
+    hasDiscount,
+    discountPercent: hasDiscount && list > 0 ? Math.round((1 - finalPrice / list) * 100) : 0,
+  };
+}
+
+/**
+ * Prix d'un produit (carte, fiche, recherche)
+ * @param {object} options.personalized - le client demande la personnalisation
+ * @param {number} options.variantsExtra - suppléments des variantes choisies
+ */
+/**
+ * Prix normal / promo propre d'un produit, avant remise globale.
+ * Sert aussi à mémoriser une ligne panier (recalculée ensuite avec les promos en cours).
+ */
+export function getProductPriceInputs(product, { personalized = false, variantsExtra = 0 } = {}) {
+  const isPersonalized = Boolean(personalized && product?.is_personalizable);
+  const persoPrice = Number(product?.personalization_price);
+  const usePersoPrice = isPersonalized && Number.isFinite(persoPrice) && persoPrice > 0;
+  const extra = Number(variantsExtra) || 0;
+  const listPrice = (usePersoPrice ? persoPrice : Number(product?.price) || 0) + extra;
+  const ownPrice =
+    !usePersoPrice && product?.promo_active && product?.promo_price
+      ? Number(product.promo_price) + extra
+      : null;
+  return { listPrice, ownPrice, personalized: isPersonalized };
+}
+
+/**
+ * Prix d'un produit (carte, fiche, recherche)
+ * @param {object} options.personalized - le client demande la personnalisation
+ * @param {number} options.variantsExtra - suppléments des variantes choisies
+ */
+export function getProductPricing(product, promotions, options = {}) {
+  return computePromoPrice(getProductPriceInputs(product, options), promotions);
+}
+
+/** Prix d'une box cadeau (remise « autres articles ») */
+export function getGiftBoxPricing(price, promotions) {
+  return computePromoPrice({ listPrice: price }, promotions);
+}
+
+/** Prix d'une ligne du panier, recalculé avec les promotions en cours */
+export function getCartLinePricing(item, promotions) {
+  const product = item?.product;
+  if (!product) return computePromoPrice({ listPrice: 0 }, promotions);
+  if (product._cartListPrice != null) {
+    return computePromoPrice(
+      {
+        listPrice: product._cartListPrice,
+        ownPrice: product._cartOwnPrice,
+        personalized: Boolean(product._cartPersonalized),
+      },
+      promotions
+    );
+  }
+  /* Ancien format de panier : prix déjà figé */
+  if (product._cartUnitPrice != null) {
+    const unit = Number(product._cartUnitPrice) || 0;
+    return { listPrice: unit, finalPrice: unit, hasDiscount: false, discountPercent: 0 };
+  }
+  return getProductPricing(product, promotions, { personalized: Boolean(item.personalization) });
+}
+
+export function getCartLineUnitPrice(item, promotions) {
+  return getCartLinePricing(item, promotions).finalPrice;
 }

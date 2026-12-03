@@ -16,7 +16,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Minus, Plus, Trash2, ShoppingCart, ArrowLeft, Truck, Shield } from "lucide-react";
 import { useCart } from "../context/CartContext";
-import { getProductUnitPrice, getLineTotal } from "../utils/pricing";
+import { getCartLinePricing } from "../utils/pricing";
+import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
 import { formatVariantsLabel } from "../utils/cartLine";
@@ -24,6 +25,7 @@ import { DEFAULT_DELIVERY_PRICE, fetchPublicDeliveryPrice } from "../utils/deliv
 
 export default function Cart() {
   const { cart, cartTotal, cartCount, updateQuantity, removeFromCart, clearCart } = useCart();
+  const promotions = usePromotions();
   const navigate = useNavigate();
   const [deliveryPrice, setDeliveryPrice] = useState(DEFAULT_DELIVERY_PRICE);
 
@@ -90,7 +92,9 @@ export default function Cart() {
           {/* ---- Liste des articles ---- */}
           <div className="lg:col-span-2 space-y-3">
             <AnimatePresence>
-              {cart.map((item, i) => (
+              {cart.map((item, i) => {
+                const pricing = getCartLinePricing(item, promotions);
+                return (
                 <motion.div
                   key={item.lineKey || item.product.id}
                   layout
@@ -141,7 +145,17 @@ export default function Cart() {
                       )}
                       {/* Prix unitaire */}
                       <p className="text-[11px] text-neutral-600 mt-0.5">
-                        {getProductUnitPrice(item.product).toLocaleString("fr-FR")} FCFA
+                        {pricing.finalPrice.toLocaleString("fr-FR")} FCFA
+                        {pricing.hasDiscount && (
+                          <>
+                            <span className="ml-1.5 line-through text-neutral-400">
+                              {pricing.listPrice.toLocaleString("fr-FR")}
+                            </span>
+                            <span className="ml-1.5 text-[9px] font-bold text-red-500">
+                              -{pricing.discountPercent}%
+                            </span>
+                          </>
+                        )}
                       </p>
                     </div>
 
@@ -183,7 +197,7 @@ export default function Cart() {
 
                       {/* Sous-total ligne */}
                       <span className="text-[12px] md:text-sm font-bold text-cream">
-                        {getLineTotal(item.product, item.quantity).toLocaleString("fr-FR")} <span className="text-[8px] md:text-[9px] text-muted font-normal">FCFA</span>
+                        {(pricing.finalPrice * item.quantity).toLocaleString("fr-FR")} <span className="text-[8px] md:text-[9px] text-muted font-normal">FCFA</span>
                       </span>
                     </div>
                   </div>
@@ -199,7 +213,8 @@ export default function Cart() {
                     <Trash2 size={14} />
                   </button>
                 </motion.div>
-              ))}
+                );
+              })}
             </AnimatePresence>
           </div>
 

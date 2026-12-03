@@ -8,6 +8,8 @@ import { ShoppingCart, Check } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../../context/CartContext";
 import { isVipProduct } from "../../constants/categories";
+import { usePromotions } from "../../context/PromotionsContext";
+import { getProductPricing } from "../../utils/pricing";
 
 const GOLD = "#D7A12B";
 
@@ -16,8 +18,10 @@ export default function ProductCard({ product, index = 0, lightBackground = fals
   const navigate = useNavigate();
   const [justAdded, setJustAdded] = useState(false);
 
-  const hasPromo = product.promo_active && product.promo_price;
-  const displayPrice = hasPromo ? product.promo_price : product.price;
+  const promotions = usePromotions();
+  const pricing = getProductPricing(product, promotions);
+  const hasPromo = pricing.hasDiscount;
+  const displayPrice = pricing.finalPrice;
   const category = product.category_name || product.category;
   const isPremiumLight = premium && lightBackground;
   const showVipBadge = isVipProduct(product);
@@ -96,7 +100,7 @@ export default function ProductCard({ product, index = 0, lightBackground = fals
             className="absolute top-2 right-2 z-10 text-[8px] font-bold px-1.5 py-[2px] rounded-full pointer-events-none"
             style={{ background: "#e53e3e", color: "#fff" }}
           >
-            -{Math.round((1 - product.promo_price / product.price) * 100)}%
+            -{pricing.discountPercent}%
           </span>
         )}
 
@@ -171,7 +175,7 @@ export default function ProductCard({ product, index = 0, lightBackground = fals
                 isPremiumLight || lightBackground ? "product-card-price-old--light" : ""
               }`}
             >
-              {Number(product.price).toLocaleString("fr-FR")}
+              {pricing.listPrice.toLocaleString("fr-FR")}
             </span>
           )}
         </div>

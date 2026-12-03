@@ -117,3 +117,11 @@ export async function fetchHomeBanner() {
   }
 }
 
+
+/** GET /api/settings/promotions — Promotions globales (personnalisés / autres articles) */
+export async function fetchPromotions() {
+  const response = await fetch(`${API_BASE}/settings/promotions`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Promotions indisponibles");
+  const data = await response.json();
+  return data.promotions;
+}

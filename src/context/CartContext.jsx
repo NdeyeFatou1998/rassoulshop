@@ -5,7 +5,8 @@
  */
 
 import { createContext, useContext, useState, useEffect, useRef } from "react";
-import { getProductUnitPrice } from "../utils/pricing";
+import { getCartLineUnitPrice } from "../utils/pricing";
+import { usePromotions } from "./PromotionsContext";
 import { getCartLineKey, normalizeCartItem, normalizeVariants } from "../utils/cartLine";
 
 const CartContext = createContext();
@@ -15,6 +16,7 @@ export function useCart() {
 }
 
 export function CartProvider({ children }) {
+  const promotions = usePromotions();
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem("rassoul_cart");
@@ -35,7 +37,7 @@ export function CartProvider({ children }) {
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const cartTotal = cart.reduce(
-    (sum, item) => sum + getProductUnitPrice(item.product) * item.quantity,
+    (sum, item) => sum + getCartLineUnitPrice(item, promotions) * item.quantity,
     0
   );
 

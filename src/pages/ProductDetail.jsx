@@ -22,12 +22,15 @@ import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import { isVipProduct } from "../constants/categories";
 import { buildSelectedVariantsList } from "../utils/variants";
 import { scrollToTopNow } from "../utils/scroll";
+import { usePromotions } from "../context/PromotionsContext";
+import { getPromoPercent, getProductPriceInputs, computePromoPrice } from "../utils/pricing";
 
 const GOLD = "#D7A12B";
 const FALLBACK_IMG = "/assets/images/WhatsApp Image 2026-03-24 at 01.34.16.jpeg";
 
 export default function ProductDetail() {
   const { id } = useParams();
+  const promotions = usePromotions();
   const [product, setProduct] = useState(null);
   const [similar, setSimilar] = useState([]);
   const [quantity, setQuantity] = useState(1);
@@ -191,27 +194,28 @@ export default function ProductDetail() {
       setTimeout(() => flyEl.remove(), 700);
     }
 
-    const hasPromo = product.promo_active && product.promo_price;
-    const basePrice = hasPromo ? product.promo_price : product.price;
-    const persoPrice = Number(product.personalization_price);
-    const usePersoPrice =
-      wantPersonalization &&
-      product.is_personalizable &&
-      Number.isFinite(persoPrice) &&
-      persoPrice > 0;
-    const priceBeforeVariants = usePersoPrice ? persoPrice : basePrice;
     const variantsExtra = Object.values(selectedVariants).reduce(
       (acc, v) => acc + (v?.price_modifier || 0),
       0
     );
-    const unitPrice = (Number(priceBeforeVariants) || 0) + variantsExtra;
+    /* Prix normal mémorisé : la remise globale est recalculée dans le panier */
+    const priceInputs = getProductPriceInputs(product, {
+      personalized: wantPersonalization,
+      variantsExtra,
+    });
     const variants = buildSelectedVariantsList(product, selectedVariants);
     const cartImage =
       currentSlide?.typeId && currentSlide?.src
         ? currentSlide.src
         : product.image;
     addToCart(
-      { ...product, image: cartImage || product.image, _cartUnitPrice: unitPrice },
+      {
+        ...product,
+        image: cartImage || product.image,
+        _cartListPrice: priceInputs.listPrice,
+        _cartOwnPrice: priceInputs.ownPrice,
+        _cartPersonalized: priceInputs.personalized,
+      },
       quantity,
       wantPersonalization
         ? personalizationText.trim() || "Personnalisation demandée"
@@ -282,20 +286,21 @@ export default function ProductDetail() {
     );
   }
 
-  const hasPromo = product.promo_active && product.promo_price;
-  const basePrice = hasPromo ? product.promo_price : product.price;
   const personalizationPrice = Number(product.personalization_price);
   const hasPersonalizationPrice =
     product.is_personalizable &&
     Number.isFinite(personalizationPrice) &&
     personalizationPrice > 0;
-  const usePersoPrice = wantPersonalization && hasPersonalizationPrice;
-  const priceBeforeVariants = usePersoPrice ? personalizationPrice : basePrice;
   const variantsExtra = Object.values(selectedVariants).reduce(
     (acc, v) => acc + (v?.price_modifier || 0),
     0
   );
-  const finalPrice = (Number(priceBeforeVariants) || 0) + variantsExtra;
+  const pricing = computePromoPrice(
+    getProductPriceInputs(product, { personalized: wantPersonalization, variantsExtra }),
+    promotions
+  );
+  const finalPrice = pricing.finalPrice;
+  const personalizedPercent = product.is_personalizable ? getPromoPercent(promotions, true) : 0;
   const showRating = product.rating && Number(product.rating) > 0;
 
   return (
@@ -424,9 +429,9 @@ export default function ProductDetail() {
                     </span>
                   )}
                 </div>
-                {hasPromo && (
+                {pricing.hasDiscount && (
                   <span className="absolute top-4 right-4 text-[11px] font-bold px-2.5 py-1 rounded-full bg-red-500 text-white shadow-lg">
-                    -{Math.round((1 - product.promo_price / product.price) * 100)}%
+                    -{pricing.discountPercent}%
                   </span>
                 )}
               </div>
@@ -490,10 +495,15 @@ export default function ProductDetail() {
                 {finalPrice.toLocaleString("fr-FR")}
                 <span className="text-base font-semibold text-neutral-400 ml-1.5">FCFA</span>
               </p>
-              {(hasPromo || variantsExtra > 0 || usePersoPrice) && (
-                <span className="text-sm text-neutral-400 line-through">
-                  {Number(usePersoPrice ? basePrice : product.price).toLocaleString("fr-FR")} FCFA
-                </span>
+              {pricing.hasDiscount && (
+                <>
+                  <span className="text-sm text-neutral-400 line-through">
+                    {pricing.listPrice.toLocaleString("fr-FR")} FCFA
+                  </span>
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white">
+                    -{pricing.discountPercent}%
+                  </span>
+                </>
               )}
             </motion.div>
 
@@ -594,6 +604,11 @@ export default function ProductDetail() {
                   <span className="text-sm font-medium text-[#0a0a0a]">
                     Je souhaite personnaliser ce produit
                   </span>
+                  {personalizedPercent > 0 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white whitespace-nowrap">
+                      -{personalizedPercent}% personnalisé
+                    </span>
+                  )}
                 </label>
 
                 {wantPersonalization && (
@@ -606,22 +621,19 @@ export default function ProductDetail() {
                       placeholder="Ex. : Prénom à graver, message à broder, texte à imprimer…"
                       className="w-full px-4 py-3 rounded-xl border border-black/[0.12] bg-white text-[#0a0a0a] text-sm placeholder-neutral-400 focus:outline-none focus:border-[#D7A12B] transition-colors resize-none"
                     />
-                    {hasPersonalizationPrice && (
+                    {(hasPersonalizationPrice || pricing.hasDiscount) && (
                       <p className="text-sm text-neutral-600 leading-relaxed">
                         Avec la personnalisation, le prix de l&apos;article est de{" "}
-                        <span className="text-gradient-gold font-bold">
-                          {personalizationPrice.toLocaleString("fr-FR")} FCFA
-                        </span>
-                        {variantsExtra > 0 && (
-                          <>
-                            {" "}
-                            (total avec options :{" "}
-                            <span className="text-gradient-gold font-bold">
-                              {finalPrice.toLocaleString("fr-FR")} FCFA
-                            </span>
-                            )
-                          </>
+                        {pricing.hasDiscount && (
+                          <span className="line-through text-neutral-400 mr-1">
+                            {pricing.listPrice.toLocaleString("fr-FR")} FCFA
+                          </span>
                         )}
+                        <span className="text-gradient-gold font-bold">
+                          {finalPrice.toLocaleString("fr-FR")} FCFA
+                        </span>
+                        {variantsExtra > 0 && " (options comprises)"}
+                        {pricing.hasDiscount && ` — remise de ${pricing.discountPercent} %`}
                         .
                       </p>
                     )}

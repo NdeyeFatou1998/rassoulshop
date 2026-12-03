@@ -516,3 +516,19 @@ export async function fetchDashboardStats() {
     totalUsers: 0,
   };
 }
+
+/** GET /api/settings/promotions — Promotions globales */
+export async function fetchAdminPromotions() {
+  const data = await apiRequest(`${API_BASE}/settings/promotions`, { headers: authHeaders() });
+  return data.promotions;
+}
+
+/** PUT /api/settings/promotions — { personalized: { active, percent }, general: { active, percent } } */
+export async function updatePromotions(promotions) {
+  const data = await apiRequest(`${API_BASE}/settings/promotions`, {
+    method: "PUT",
+    headers: authHeaders(),
+    body: JSON.stringify({ promotions }),
+  });
+  return data.promotions;
+}

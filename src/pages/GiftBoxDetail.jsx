@@ -10,6 +10,8 @@ import { useCart } from "../context/CartContext";
 import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import PageHeader from "../components/ui/PageHeader";
 import { BOITES_VIP_SLUG } from "../constants/categories";
+import { usePromotions } from "../context/PromotionsContext";
+import { getGiftBoxPricing } from "../utils/pricing";
 
 const DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
@@ -30,6 +32,7 @@ const DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(`
 export default function GiftBoxDetail() {
   const { id } = useParams();
   const { addToCart } = useCart();
+  const promotions = usePromotions();
 
   const [box, setBox] = useState(null);
   const [boxProducts, setBoxProducts] = useState([]);
@@ -140,7 +143,9 @@ export default function GiftBoxDetail() {
     );
   }
 
-  const finalPrice = calcPrice();
+  /* Prix normal de la box (+ boîte VIP) ; la remise « autres articles » s'applique dessus */
+  const pricing = getGiftBoxPricing(calcPrice(), promotions);
+  const finalPrice = pricing.finalPrice;
   const selectedVip = getSelectedVipProduct();
   const vipExtraPrice = selectedVip ? parseFloat(selectedVip.price) || 0 : 0;
 
@@ -190,9 +195,19 @@ export default function GiftBoxDetail() {
               {box.description && (
                 <p className="text-sm text-neutral-500 leading-relaxed">{box.description}</p>
               )}
-              <p className="mt-4 text-2xl font-semibold text-[#D7A12B]">
-                {fmt(finalPrice * qty)}
-                <span className="text-xs font-normal text-neutral-400 ml-1.5">FCFA</span>
+              <p className="mt-4 flex items-baseline flex-wrap gap-x-3 gap-y-1">
+                <span className="text-2xl font-semibold text-[#D7A12B]">
+                  {fmt(finalPrice * qty)}
+                  <span className="text-xs font-normal text-neutral-400 ml-1.5">FCFA</span>
+                </span>
+                {pricing.hasDiscount && (
+                  <>
+                    <span className="text-sm text-neutral-400 line-through">{fmt(pricing.listPrice * qty)} FCFA</span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white">
+                      -{pricing.discountPercent}%
+                    </span>
+                  </>
+                )}
               </p>
             </div>
 
@@ -595,9 +610,16 @@ export default function GiftBoxDetail() {
               )}
               <div className="flex items-baseline justify-between mb-4">
                 <p className="text-[10px] uppercase tracking-[0.18em] text-neutral-400">Total</p>
-                <p className="text-xl font-semibold text-[#D7A12B]">
-                  {fmt(finalPrice * qty)}
-                  <span className="text-[10px] font-normal text-neutral-400 ml-1.5">FCFA</span>
+                <p className="text-right">
+                  <span className="text-xl font-semibold text-[#D7A12B]">
+                    {fmt(finalPrice * qty)}
+                    <span className="text-[10px] font-normal text-neutral-400 ml-1.5">FCFA</span>
+                  </span>
+                  {pricing.hasDiscount && (
+                    <span className="block text-xs text-neutral-400 line-through">
+                      {fmt(pricing.listPrice * qty)} FCFA
+                    </span>
+                  )}
                 </p>
               </div>
 

@@ -29,6 +29,8 @@ import { fetchCategoriesFull, fetchGiftBoxes } from "../../services/api";
 import { getCategoryImageUrl } from "../../utils/categoryImage";
 import { isHiddenShopCategory, GIFT_BOX_CATEGORY_SLUG, productInCategory } from "../../constants/categories";
 import { getSearchTerms, matchesGiftBox, matchesProduct } from "../../utils/catalogSearch";
+import { usePromotions } from "../../context/PromotionsContext";
+import { getGiftBoxPricing, getProductPricing } from "../../utils/pricing";
 
 /* Squircle radius en px */
 const R_OUT = 20; /* border-radius du contour tournant */
@@ -235,8 +237,9 @@ function PromoCard({ card }) {
 /* Pas du slider prix en FCFA */
 const PRICE_STEP = 500;
 
-function productPrice(product) {
-  return product.promo_active && product.promo_price ? product.promo_price : product.price;
+/* Prix payé (promo produit et remise globale comprises) */
+function productPrice(product, promotions) {
+  return getProductPricing(product, promotions).finalPrice;
 }
 
 /* Box cadeau → élément de grille (distingué des produits par __giftBox) */
@@ -249,8 +252,10 @@ function toGridBox(box) {
   };
 }
 
-function itemPrice(item) {
-  return item.__giftBox ? item.price : productPrice(item);
+function itemPrice(item, promotions) {
+  return item.__giftBox
+    ? getGiftBoxPricing(item.price, promotions).finalPrice
+    : productPrice(item, promotions);
 }
 
 /* Répartit régulièrement les box parmi les produits (ordre de chaque liste conservé) */
@@ -284,6 +289,7 @@ export default function FilterableProductGrid({
   pageSubtitle = "Des cadeaux qui transforment un instant en souvenir",
 }) {
   const navigate = useNavigate();
+  const promotions = usePromotions();
   const [active, setActive]       = useState(defaultCategory);
   const [search, setSearch]       = useState(defaultSearch);
 
@@ -349,7 +355,8 @@ export default function FilterableProductGrid({
   /* Étendue réelle des prix depuis les produits chargés */
   const priceExtent = useMemo(() => {
     if (!products.length && !giftBoxes.length) return [0, 200000];
-    const prices = [...products.map(productPrice), ...giftBoxes.map((b) => b.price)];
+    /* Prix normaux : le maximum couvre aussi le cas sans promotion */
+    const prices = [...products.map((p) => Number(p.price) || 0), ...giftBoxes.map((b) => b.price)];
     const hi = Math.ceil(Math.max(...prices) / PRICE_STEP) * PRICE_STEP;
     return [0, hi];
   }, [products, giftBoxes]);
@@ -385,12 +392,12 @@ export default function FilterableProductGrid({
     }
     if (applied) {
       result = result.filter(p => {
-        const price = itemPrice(p);
+        const price = itemPrice(p, promotions);
         return price >= applied.min && price <= applied.max;
       });
     }
     return result;
-  }, [products, giftBoxes, active, search, categories, applied]);
+  }, [products, giftBoxes, active, search, categories, applied, promotions]);
 
   /* Actif si au moins un filtre secondaire est appliqué */
   const hasActiveFilters = search.trim() !== "" || applied !== null;
