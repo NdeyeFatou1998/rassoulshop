@@ -91,7 +91,7 @@ export default function AdminPromotions() {
         <p className="text-sm text-neutral-500 mt-1">
           Une fois activée, la remise s&apos;applique partout : cartes produits, fiches, coffrets, box cadeaux,
           recherche, panier et paiement. Le prix normal reste affiché barré à côté du prix promo.
-          Si un produit a déjà sa propre promo, le client paie le prix le plus bas (pas de cumul).
+          La promo collective est prioritaire : elle remplace la promo propre d&apos;un produit (pas de cumul). Désactivée, chaque produit retrouve sa propre promo.
         </p>
       </div>
 

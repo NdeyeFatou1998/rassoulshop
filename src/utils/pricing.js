@@ -29,8 +29,8 @@ export function computeOrderTotal(items) {
  * Promotions globales (admin → Promotions)
  *   - personalized : article que le client a demandé à personnaliser
  *   - general      : tout le reste (produits, coffrets, box cadeaux)
- * La remise globale ne se cumule pas avec la promo propre d'un produit :
- * le client paie toujours le prix le plus bas.
+ * Priorité à la promo collective : quand elle est active pour l'article, elle
+ * remplace la promo propre du produit (pas de cumul). Sinon la promo propre s'applique.
  * ---------------------------------------------------------------------- */
 
 export const NO_PROMOTIONS = {
@@ -51,12 +51,11 @@ export function getPromoPercent(promotions, personalized = false) {
  */
 export function computePromoPrice({ listPrice, ownPrice = null, personalized = false }, promotions) {
   const list = Math.max(0, Math.round(Number(listPrice) || 0));
-  const candidates = [list];
   const own = Number(ownPrice);
-  if (ownPrice != null && own > 0 && own < list) candidates.push(Math.round(own));
   const percent = getPromoPercent(promotions, personalized);
-  if (percent) candidates.push(Math.round((list * (100 - percent)) / 100));
-  const finalPrice = Math.min(...candidates);
+  let finalPrice = list;
+  if (percent) finalPrice = Math.round((list * (100 - percent)) / 100);
+  else if (ownPrice != null && own > 0 && own < list) finalPrice = Math.round(own);
   const hasDiscount = finalPrice < list;
   return {
     listPrice: list,
