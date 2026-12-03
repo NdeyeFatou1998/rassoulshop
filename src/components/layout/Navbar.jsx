@@ -51,6 +51,7 @@ export default function Navbar() {
     { label: "Boutique", path: "/shop" },
     { label: "Coffrets", path: "/coffrets" },
     { label: "Box Cadeau", path: "/gift-boxes" },
+    { label: "Lookbook", path: "/lookbook" },
   ];
 
   return (

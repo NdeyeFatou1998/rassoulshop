@@ -1,54 +1,87 @@
 /**
- * SearchOverlay — Recherche globale produits + coffrets
+ * SearchOverlay — Recherche globale du catalogue
  * Ouvert via l'icône loupe dans la navbar
  */
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, X, ShoppingCart, Gift, ArrowRight } from "lucide-react";
-import { Link } from "react-router-dom";
-import { fetchProducts } from "../../services/api";
+import { Search, X, Gift, Package, LayoutGrid, ArrowRight } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { fetchCategoriesFull, fetchGiftBoxes, fetchProducts } from "../../services/api";
+import { COFFRETS_CATEGORY_SLUG, GIFT_BOX_CATEGORY_SLUG, isHiddenShopCategory, productInCategory } from "../../constants/categories";
+import { getSearchTerms, matchesCategory, matchesGiftBox, matchesProduct } from "../../utils/catalogSearch";
 
 const GOLD = "#D7A12B";
-const GOLD_LIGHT = "#F0D060";
+const FALLBACK_PRODUCT_IMAGE = "/assets/images/WhatsApp Image 2026-03-24 at 01.34.16.jpeg";
+const RESULT_LINK = "flex min-w-0 items-center gap-2 rounded-xl border border-[#D7A12B]/[0.15] bg-white/[0.04] p-2.5 transition-colors hover:bg-[#D7A12B]/[0.08]";
+const CATALOG_SECTIONS = [
+  { slug: GIFT_BOX_CATEGORY_SLUG, name: "Box cadeaux", path: "/gift-boxes", icon: Gift },
+  { slug: COFFRETS_CATEGORY_SLUG, name: "Coffrets", path: "/coffrets", icon: Package },
+];
 
-/* Chargement unique au premier ouverture */
-let cachedProducts = null;
-let cachedGiftBoxes = null;
+function SearchItems({ title, items, icon: Icon, onClose }) {
+  if (!items.length) return null;
 
-async function loadAll() {
-  const [products, giftBoxesRes] = await Promise.all([
-    cachedProducts ? Promise.resolve(cachedProducts) : fetchProducts({ limit: 200 }),
-    cachedGiftBoxes
-      ? Promise.resolve(cachedGiftBoxes)
-      : fetch("/api/gift-boxes").then(r => r.json()).then(d => (d.giftBoxes || []).filter(b => b.active)),
-  ]);
-  cachedProducts = products || [];
-  cachedGiftBoxes = Array.isArray(cachedGiftBoxes) ? cachedGiftBoxes : (cachedGiftBoxes || []);
-  return { products: cachedProducts, giftBoxes: Array.isArray(cachedGiftBoxes) ? cachedGiftBoxes : [] };
+  return (
+    <section>
+      <h2 className="text-[9px] uppercase tracking-[0.25em] font-bold mb-3" style={{ color: GOLD }}>
+        {title}
+      </h2>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {items.map(({ path, name, image, category, price }) => (
+          <Link key={path} to={path} onClick={onClose} className={RESULT_LINK}>
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-[#2a2416]">
+              {image ? (
+                <img src={image} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <Icon size={20} style={{ color: GOLD }} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-bold truncate text-[#F3CF5C]">{name}</p>
+              {category && <p className="text-[9px] mt-0.5 truncate text-white/50">{category}</p>}
+              {price != null && (
+                <p className="text-[11px] font-bold mt-1 text-[#f0ead8]">
+                  {Number(price).toLocaleString("fr-FR")}
+                  <span className="text-[8px] ml-0.5 text-white/55">FCFA</span>
+                </p>
+              )}
+            </div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 export default function SearchOverlay({ open, onClose }) {
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [allProducts, setAllProducts] = useState([]);
-  const [allGiftBoxes, setAllGiftBoxes] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [catalog, setCatalog] = useState(null);
   const inputRef = useRef(null);
 
-  /* Charger les données à l'ouverture */
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    setTimeout(() => inputRef.current?.focus(), 120);
-    if (allProducts.length === 0) {
-      setLoading(true);
-      loadAll().then(({ products, giftBoxes }) => {
-        setAllProducts(products);
-        setAllGiftBoxes(giftBoxes);
-        setLoading(false);
-      }).catch(() => setLoading(false));
-    }
+    const focusTimer = setTimeout(() => inputRef.current?.focus(), 120);
+    return () => clearTimeout(focusTimer);
   }, [open]);
+
+  useEffect(() => {
+    if (!open || catalog) return;
+    let cancelled = false;
+
+    Promise.all([fetchProducts(), fetchGiftBoxes(), fetchCategoriesFull()])
+      .then(([products, giftBoxes, categories]) => {
+        if (cancelled) return;
+        const publicCategories = categories.filter((category) => !isHiddenShopCategory(category.slug));
+        setCatalog({ products: products || [], giftBoxes, categories: publicCategories });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, catalog]);
 
   /* Fermer sur Escape */
   useEffect(() => {
@@ -57,24 +90,43 @@ export default function SearchOverlay({ open, onClose }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  /* Filtrage */
-  const q = query.trim().toLowerCase();
-  const filteredProducts = q.length >= 1
-    ? allProducts.filter(p =>
-        p.title?.toLowerCase().includes(q) ||
-        p.category?.toLowerCase().includes(q) ||
-        p.description?.toLowerCase().includes(q)
-      ).slice(0, 8)
-    : allProducts.slice(0, 6);
+  const terms = getSearchTerms(query);
+  const hasQuery = terms.length > 0;
+  const resultsPath = `/shop?q=${encodeURIComponent(query.trim())}`;
+  const categories = catalog?.categories ?? [];
+  const categoryNames = new Map(categories.map(({ slug, name }) => [slug, name]));
+  const matchedCategories = hasQuery ? [
+    ...CATALOG_SECTIONS,
+    ...categories.filter(({ slug }) => !CATALOG_SECTIONS.some((section) => section.slug === slug)),
+  ].filter((category) => matchesCategory(category, terms)) : [];
+  const matchedProducts = (catalog?.products ?? []).filter((product) =>
+    !hasQuery || matchesProduct(product, terms, categoryNames.get(product.category_slug || product.category))
+  );
+  const matchedGiftBoxes = (catalog?.giftBoxes ?? []).filter((box) => !hasQuery || matchesGiftBox(box, terms));
+  const products = [];
+  const coffrets = [];
 
-  const filteredGiftBoxes = q.length >= 1
-    ? allGiftBoxes.filter(b =>
-        b.name?.toLowerCase().includes(q) ||
-        b.description?.toLowerCase().includes(q)
-      ).slice(0, 4)
-    : allGiftBoxes.slice(0, 3);
+  for (const product of matchedProducts) {
+    const isCoffret = productInCategory(product, COFFRETS_CATEGORY_SLUG);
+    const results = isCoffret ? coffrets : products;
+    const limit = isCoffret ? 4 : hasQuery ? 8 : 6;
+    if (results.length >= limit) continue;
+    results.push({
+      path: `/product/${product.id}`,
+      name: product.title,
+      image: product.image || FALLBACK_PRODUCT_IMAGE,
+      category: product.category_name || categoryNames.get(product.category_slug || product.category) || product.category,
+      price: product.promo_active && product.promo_price ? product.promo_price : product.price,
+    });
+  }
 
-  const hasResults = filteredProducts.length > 0 || filteredGiftBoxes.length > 0;
+  const giftBoxes = matchedGiftBoxes.slice(0, hasQuery ? 4 : 3).map((box) => ({
+    path: `/gift-boxes/${box.id}`,
+    name: box.name,
+    image: box.image,
+    price: box.price,
+  }));
+  const hasResults = matchedCategories.length + products.length + coffrets.length + giftBoxes.length > 0;
 
   return (
     <AnimatePresence>
@@ -106,7 +158,14 @@ export default function SearchOverlay({ open, onClose }) {
           >
             {/* Barre de recherche */}
             <div className="max-w-3xl mx-auto px-4 py-5">
-              <div
+              <form
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!hasQuery) return;
+                  navigate(resultsPath);
+                  onClose();
+                }}
                 className="flex items-center gap-3 rounded-2xl px-4 py-3"
                 style={{ background: "rgba(255,255,255,0.06)", border: "1.5px solid rgba(215,161,43,0.35)" }}
               >
@@ -116,134 +175,76 @@ export default function SearchOverlay({ open, onClose }) {
                   type="text"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
-                  placeholder="Rechercher un produit, un coffret, une catégorie…"
-                  className="flex-1 bg-transparent outline-none text-sm font-medium placeholder-white/35"
+                  placeholder="Produit, catégorie, box, coffret…"
+                  aria-label="Rechercher dans le catalogue"
+                  className="min-w-0 flex-1 bg-transparent outline-none text-sm font-medium placeholder-white/35"
                   style={{ color: "#f0ead8" }}
                 />
                 {query && (
-                  <button onClick={() => setQuery("")} className="transition-opacity hover:opacity-70">
+                  <button type="button" onClick={() => setQuery("")} aria-label="Effacer la recherche" className="transition-opacity hover:opacity-70">
                     <X size={16} style={{ color: "rgba(255,255,255,0.5)" }} />
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={onClose}
+                  aria-label="Fermer la recherche"
                   className="ml-1 p-1 rounded-lg transition-colors"
                   style={{ color: "rgba(255,255,255,0.5)" }}
                 >
                   <X size={18} />
                 </button>
-              </div>
+              </form>
             </div>
 
             {/* Résultats */}
             <div className="max-w-3xl mx-auto px-4 pb-8">
-              {loading ? (
+              {!catalog ? (
                 <div className="flex items-center justify-center py-12">
                   <div className="w-5 h-5 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: `${GOLD} transparent transparent transparent` }} />
                   <span className="ml-3 text-sm" style={{ color: "rgba(255,255,255,0.5)" }}>Chargement…</span>
                 </div>
-              ) : !hasResults && q.length > 0 ? (
+              ) : !hasResults && hasQuery ? (
                 <p className="text-center py-12 text-sm" style={{ color: "rgba(255,255,255,0.45)" }}>
                   Aucun résultat pour "<span style={{ color: GOLD }}>{query}</span>"
                 </p>
               ) : (
                 <div className="space-y-6">
 
-                  {/* Produits */}
-                  {filteredProducts.length > 0 && (
-                    <div>
-                      <p className="text-[9px] uppercase tracking-[0.25em] font-bold mb-3" style={{ color: GOLD }}>
-                        Produits · {filteredProducts.length}
-                      </p>
+                  {matchedCategories.length > 0 && (
+                    <section>
+                      <h2 className="text-[9px] uppercase tracking-[0.25em] font-bold mb-3" style={{ color: GOLD }}>
+                        Catégories
+                      </h2>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        {filteredProducts.map(p => (
+                        {matchedCategories.map(({ slug, name, path, icon: Icon = LayoutGrid }) => (
                           <Link
-                            key={p.id}
-                            to={`/product/${p.id}`}
+                            key={slug}
+                            to={path || `/shop?category=${encodeURIComponent(slug)}`}
                             onClick={onClose}
-                            className="group flex gap-3 rounded-xl p-2.5 transition-all duration-200"
-                            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(215,161,43,0.15)" }}
-                            onMouseEnter={e => e.currentTarget.style.background = "rgba(215,161,43,0.08)"}
-                            onMouseLeave={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
+                            className={RESULT_LINK}
                           >
-                            <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0">
-                              <img
-                                src={p.image || "/assets/images/WhatsApp Image 2026-03-24 at 01.34.16.jpeg"}
-                                alt={p.title}
-                                className="w-full h-full object-cover"
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[11px] font-bold truncate" style={{ color: "#F3CF5C" }}>{p.title}</p>
-                              <p className="text-[9px] mt-0.5" style={{ color: "rgba(255,255,255,0.50)" }}>{p.category}</p>
-                              <p className="text-[11px] font-bold mt-1" style={{ color: "#f0ead8" }}>
-                                {(p.promo_active && p.promo_price ? p.promo_price : p.price)?.toLocaleString("fr-FR")}
-                                <span className="text-[8px] ml-0.5" style={{ color: "rgba(240,234,216,0.55)" }}>FCFA</span>
-                              </p>
-                            </div>
+                            <Icon size={16} className="shrink-0 text-[#D7A12B]" />
+                            <span className="min-w-0 text-[11px] font-bold text-[#F3CF5C]">{name}</span>
+                            <ArrowRight size={13} className="ml-auto shrink-0 text-[#D7A12B]" />
                           </Link>
                         ))}
                       </div>
-                    </div>
+                    </section>
                   )}
 
-                  {/* Coffrets */}
-                  {filteredGiftBoxes.length > 0 && (
-                    <div>
-                      <p className="text-[9px] uppercase tracking-[0.25em] font-bold mb-3" style={{ color: GOLD }}>
-                        Coffrets · {filteredGiftBoxes.length}
-                      </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        {filteredGiftBoxes.map(b => (
-                          <Link
-                            key={b.id}
-                            to={`/gift-boxes/${b.id}`}
-                            onClick={onClose}
-                            className="group flex gap-3 rounded-xl p-2.5 transition-all duration-200"
-                            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(215,161,43,0.15)" }}
-                            onMouseEnter={e => e.currentTarget.style.background = "rgba(215,161,43,0.08)"}
-                            onMouseLeave={e => e.currentTarget.style.background = "rgba(255,255,255,0.04)"}
-                          >
-                            <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center" style={{ background: "#2a2416" }}>
-                              {b.image
-                                ? <img src={b.image} alt={b.name} className="w-full h-full object-cover" />
-                                : <Gift size={20} style={{ color: GOLD }} />
-                              }
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-[11px] font-bold truncate" style={{ color: "#F3CF5C" }}>{b.name}</p>
-                              <p className="text-[9px] mt-0.5" style={{ color: "rgba(255,255,255,0.50)" }}>Coffret</p>
-                              <p className="text-[11px] font-bold mt-1" style={{ color: "#f0ead8" }}>
-                                {(b.price || 0).toLocaleString("fr-FR")}
-                                <span className="text-[8px] ml-0.5" style={{ color: "rgba(240,234,216,0.55)" }}>FCFA</span>
-                              </p>
-                            </div>
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  <SearchItems title="Box cadeaux" items={giftBoxes} icon={Gift} onClose={onClose} />
+                  <SearchItems title="Coffrets" items={coffrets} icon={Package} onClose={onClose} />
+                  <SearchItems title="Produits" items={products} icon={Package} onClose={onClose} />
 
-                  {/* Voir tout */}
-                  {q && (
-                    <div className="flex gap-3 pt-2">
-                      <Link
-                        to={`/shop?q=${encodeURIComponent(query)}`}
-                        onClick={onClose}
-                        className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] font-bold px-4 py-2 rounded-full transition-all"
-                        style={{ background: "rgba(215,161,43,0.12)", color: GOLD, border: "1px solid rgba(215,161,43,0.30)" }}
-                      >
-                        Tous les produits <ArrowRight size={12} />
-                      </Link>
-                      <Link
-                        to="/gift-boxes"
-                        onClick={onClose}
-                        className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] font-bold px-4 py-2 rounded-full transition-all"
-                        style={{ background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.65)", border: "1px solid rgba(255,255,255,0.10)" }}
-                      >
-                        Tous les coffrets <ArrowRight size={12} />
-                      </Link>
-                    </div>
+                  {hasQuery && (products.length > 0 || coffrets.length > 0 || giftBoxes.length > 0) && (
+                    <Link
+                      to={resultsPath}
+                      onClick={onClose}
+                      className="inline-flex items-center gap-2 rounded-full border border-[#D7A12B]/30 bg-[#D7A12B]/[0.12] px-4 py-2 text-[10px] uppercase tracking-[0.18em] font-bold text-[#D7A12B]"
+                    >
+                      Tous les résultats <ArrowRight size={12} />
+                    </Link>
                   )}
                 </div>
               )}

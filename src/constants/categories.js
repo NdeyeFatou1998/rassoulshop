@@ -10,6 +10,10 @@ export const GIFT_BOX_CATEGORY_SLUG = "box-cadeau";
 /** Catégories masquées du shop public (accueil, filtres) */
 export const HIDDEN_SHOP_CATEGORY_SLUGS = [BOITES_VIP_SLUG];
 
+export function productInCategory(product, slug) {
+  return product.category_slug === slug || product.category === slug;
+}
+
 export function isBoitesVipCategory(slug) {
   return slug === BOITES_VIP_SLUG;
 }

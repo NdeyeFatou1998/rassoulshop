@@ -18,9 +18,10 @@ import {
 import { fetchProducts, fetchProductById } from "../services/api";
 import { useCart } from "../context/CartContext";
 import ProductCard from "../components/ui/ProductCard";
-import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
+import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import { isVipProduct } from "../constants/categories";
 import { buildSelectedVariantsList } from "../utils/variants";
+import { scrollToTopNow } from "../utils/scroll";
 
 const GOLD = "#D7A12B";
 const FALLBACK_IMG = "/assets/images/WhatsApp Image 2026-03-24 at 01.34.16.jpeg";
@@ -31,6 +32,8 @@ export default function ProductDetail() {
   const [similar, setSimilar] = useState([]);
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [selectedVariants, setSelectedVariants] = useState({});
   const [added, setAdded] = useState(false);
   const [personalizationText, setPersonalizationText] = useState("");
@@ -41,7 +44,12 @@ export default function ProductDetail() {
   const imgRef = useRef(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setLoading(true);
+    setLoadError(false);
+    setProduct(null);
+    setSimilar([]);
     setQuantity(1);
     setAdded(false);
     setPersonalizationText("");
@@ -49,25 +57,33 @@ export default function ProductDetail() {
     setSelectedVariants({});
     setGalleryIndex(0);
     setSlideDir(0);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    Promise.all([fetchProductById(id), fetchProducts({})])
-      .then(([detail, products]) => {
-        const found = detail?.product || null;
-        setProduct(found);
-        if (found) {
-          const sameCategory = products.filter(
-            (p) => p.category === found.category && p.id !== found.id
-          );
-          setSimilar(
-            sameCategory.length > 0
-              ? sameCategory
-              : products.filter((p) => p.id !== found.id).slice(0, 4)
-          );
-        }
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, [id]);
+    scrollToTopNow();
+
+    async function loadProduct() {
+      let detail;
+      try {
+        detail = await fetchProductById(id, { signal });
+      } catch {
+        if (signal.aborted) return;
+        setLoadError(true);
+      }
+
+      if (signal.aborted) return;
+      const found = detail?.product || null;
+      setProduct(found);
+      setLoading(false);
+      if (!found) return;
+
+      const products = await fetchProducts();
+      if (signal.aborted) return;
+      const otherProducts = products.filter((item) => item.id !== found.id);
+      const sameCategory = otherProducts.filter((item) => item.category === found.category);
+      setSimilar((sameCategory.length > 0 ? sameCategory : otherProducts).slice(0, 4));
+    }
+
+    loadProduct();
+    return () => controller.abort();
+  }, [id, loadAttempt]);
 
   const gallerySlides = useMemo(() => {
     if (!product) return [];
@@ -225,7 +241,7 @@ export default function ProductDetail() {
   if (loading) {
     return (
       <section className="max-w-6xl mx-auto px-4 md:px-8 pt-24 md:pt-32 pb-16">
-        <div className="h-4 w-24 shimmer rounded-full mb-8" />
+        <p className="mb-5 text-sm text-neutral-600" role="status">Chargement du produit…</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-14">
           <div className="aspect-[4/5] rounded-3xl shimmer" />
           <div className="space-y-4 py-6">
@@ -243,9 +259,22 @@ export default function ProductDetail() {
 
   if (!product) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
         <ShoppingCart size={40} className="text-neutral-200" />
-        <p className="text-neutral-500 text-sm">Produit introuvable</p>
+        {loadError ? (
+          <>
+            <p className="text-neutral-600 text-sm" role="alert">Impossible de charger ce produit.</p>
+            <button
+              type="button"
+              onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+              className="rounded-full bg-[#D7A12B] px-5 py-2.5 text-sm font-semibold text-[#0a0a0a]"
+            >
+              Réessayer
+            </button>
+          </>
+        ) : (
+          <p className="text-neutral-500 text-sm">Produit introuvable</p>
+        )}
         <Link to="/shop" className="text-gold text-sm underline hover:text-gold-light transition-colors">
           Retour à la boutique
         </Link>
@@ -651,11 +680,8 @@ export default function ProductDetail() {
                   Livraison soignée
                 </span>
               </div>
-              <div className="flex flex-col items-center text-center gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-2 py-3.5">
-                <OrangeMoneyLogo className="h-7 w-auto" />
-                <span className="text-[9.5px] md:text-[10px] uppercase tracking-[0.1em] text-neutral-500 leading-tight">
-                  Orange Money
-                </span>
+              <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-2 py-3.5">
+                <MobilePaymentMethods />
               </div>
               <div className="flex flex-col items-center text-center gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-2 py-3.5">
                 <Gift size={18} style={{ color: GOLD }} strokeWidth={1.6} />

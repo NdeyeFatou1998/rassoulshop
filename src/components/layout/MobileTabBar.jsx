@@ -4,7 +4,7 @@
 
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Home, ShoppingBag, Package, Gift } from "lucide-react";
+import { Home, ShoppingBag, Package, Gift, Camera } from "lucide-react";
 import { COFFRETS_CATEGORY_SLUG } from "../../constants/categories";
 
 const COFFRETS_CATEGORY = COFFRETS_CATEGORY_SLUG;
@@ -31,6 +31,7 @@ export default function MobileTabBar() {
     { id: "boutique", icon: ShoppingBag, label: "Boutique", path: "/shop" },
     { id: "coffrets", icon: Package, label: "Coffrets", path: "/coffrets" },
     { id: "box-cadeau", icon: Gift, label: "Box Cadeau", path: "/gift-boxes" },
+    { id: "lookbook", icon: Camera, label: "Lookbook", path: "/lookbook" },
   ];
 
   return (
@@ -42,7 +43,7 @@ export default function MobileTabBar() {
         boxShadow: "0 -4px 24px rgba(0,0,0,0.6)",
       }}
     >
-      <div className="grid grid-cols-4 px-1 py-1.5">
+      <div className="grid grid-cols-5 px-1 py-1.5">
         {tabs.map((tab) => {
           const isActive = isTabActive(tab, location.pathname, category);
           const Icon = tab.icon;

@@ -25,9 +25,10 @@ import { Search, X, SlidersHorizontal } from "lucide-react";
 import ProductCard from "../ui/ProductCard";
 import GiftBoxCard, { GIFT_BOX_DEFAULT_IMG } from "../ui/GiftBoxCard";
 import { useProducts } from "../../hooks/useProducts";
-import { fetchCategoriesFull } from "../../services/api";
+import { fetchCategoriesFull, fetchGiftBoxes } from "../../services/api";
 import { getCategoryImageUrl } from "../../utils/categoryImage";
-import { isHiddenShopCategory, GIFT_BOX_CATEGORY_SLUG } from "../../constants/categories";
+import { isHiddenShopCategory, GIFT_BOX_CATEGORY_SLUG, productInCategory } from "../../constants/categories";
+import { getSearchTerms, matchesGiftBox, matchesProduct } from "../../utils/catalogSearch";
 
 /* Squircle radius en px */
 const R_OUT = 20; /* border-radius du contour tournant */
@@ -234,10 +235,6 @@ function PromoCard({ card }) {
 /* Pas du slider prix en FCFA */
 const PRICE_STEP = 500;
 
-function productInCategory(product, slug) {
-  return product.category_slug === slug || product.category === slug;
-}
-
 function productPrice(product) {
   return product.promo_active && product.promo_price ? product.promo_price : product.price;
 }
@@ -248,8 +245,6 @@ function toGridBox(box) {
     __giftBox: true,
     id: `box-${box.id}`,
     box,
-    title: box.name || "",
-    description: box.description || "",
     price: Number(box.price) || 0,
   };
 }
@@ -278,6 +273,7 @@ function interleave(products, boxes) {
 export default function FilterableProductGrid({
   limit = 80,
   defaultCategory = null,
+  defaultSearch = "",
   showFilters = false,
   showPromoCards = true,
   lightBackground = false,
@@ -289,11 +285,12 @@ export default function FilterableProductGrid({
 }) {
   const navigate = useNavigate();
   const [active, setActive]       = useState(defaultCategory);
-  const [search, setSearch]       = useState("");
+  const [search, setSearch]       = useState(defaultSearch);
 
   useEffect(() => {
     setActive(defaultCategory);
-  }, [defaultCategory]);
+    setSearch(defaultSearch);
+  }, [defaultCategory, defaultSearch]);
   const [minVal, setMinVal]       = useState(0);
   const [maxVal, setMaxVal]       = useState(200000);
   const [applied, setApplied]     = useState(null); /* { min, max } ou null */
@@ -305,17 +302,11 @@ export default function FilterableProductGrid({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/gift-boxes")
-      .then((r) => (r.ok ? r.json() : { giftBoxes: [] }))
-      .then((d) => {
-        if (cancelled) return;
-        const active = (Array.isArray(d.giftBoxes) ? d.giftBoxes : []).filter((b) => b.active);
-        setGiftBoxes(active.map(toGridBox));
-      })
-      .catch(console.error)
-      .finally(() => {
-        if (!cancelled) setBoxesLoading(false);
-      });
+    fetchGiftBoxes().then((boxes) => {
+      if (cancelled) return;
+      setGiftBoxes(boxes.map(toGridBox));
+      setBoxesLoading(false);
+    });
     return () => {
       cancelled = true;
     };
@@ -384,9 +375,13 @@ export default function FilterableProductGrid({
     if (active === GIFT_BOX_CATEGORY_SLUG) result = giftBoxes;
     else if (active) result = products.filter(p => productInCategory(p, active));
     else result = interleave(products, giftBoxes);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      result = result.filter(p => (p.title || "").toLowerCase().includes(q) || (p.description || "").toLowerCase().includes(q));
+    const terms = getSearchTerms(search);
+    if (terms.length) {
+      const categoryNames = new Map(categories.map((cat) => [cat.slug, cat.label]));
+      result = result.filter((item) => item.__giftBox
+        ? matchesGiftBox(item.box, terms)
+        : matchesProduct(item, terms, categoryNames.get(item.category_slug || item.category))
+      );
     }
     if (applied) {
       result = result.filter(p => {
@@ -395,7 +390,7 @@ export default function FilterableProductGrid({
       });
     }
     return result;
-  }, [products, giftBoxes, active, search, applied]);
+  }, [products, giftBoxes, active, search, categories, applied]);
 
   /* Actif si au moins un filtre secondaire est appliqué */
   const hasActiveFilters = search.trim() !== "" || applied !== null;
@@ -412,10 +407,10 @@ export default function FilterableProductGrid({
   /* Attendre la fin du chargement : sinon un ?category= est perdu avant l'arrivée des données */
   useEffect(() => {
     if (loading) return;
-    if (active && !visibleCategories.some((c) => c.slug === active)) {
+    if (active && active !== defaultCategory && !visibleCategories.some((c) => c.slug === active)) {
       setActive(null);
     }
-  }, [active, visibleCategories, loading]);
+  }, [active, defaultCategory, visibleCategories, loading]);
 
   return (
     <section
@@ -459,7 +454,8 @@ export default function FilterableProductGrid({
                 type="text"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                placeholder="Rechercher un produit…"
+                placeholder="Produit, catégorie, box, coffret…"
+                aria-label="Rechercher dans la boutique"
                 className={
                   lightBackground
                     ? "w-full pl-11 pr-10 py-3 premium-input rounded-xl text-sm transition-all duration-300"
@@ -469,6 +465,7 @@ export default function FilterableProductGrid({
               {search && (
                 <button
                   onClick={() => setSearch("")}
+                  aria-label="Effacer la recherche"
                   className={`absolute right-3 top-1/2 -translate-y-1/2 p-1 transition-colors ${
                     lightBackground ? "text-neutral-400 hover:text-neutral-700" : "text-white/30 hover:text-white/70"
                   }`}
@@ -609,7 +606,7 @@ export default function FilterableProductGrid({
         ) : filtered.length === 0 ? (
           <div className="py-24 text-center">
             <p className={`text-sm ${lightBackground ? "text-neutral-500" : "text-white/55"}`}>
-              Aucun produit dans cette catégorie.
+              {getSearchTerms(search).length ? "Aucun résultat pour cette recherche." : "Aucun article dans cette catégorie."}
             </p>
           </div>
         ) : (

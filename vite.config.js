@@ -9,6 +9,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+/* Cible du proxy (ex. VITE_PROXY_TARGET=https://… pour tester contre la prod) */
+const proxyTarget = process.env.VITE_PROXY_TARGET || "http://localhost:3001";
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -16,11 +19,11 @@ export default defineConfig({
     /* Proxy des appels /api et /uploads vers le backend Express */
     proxy: {
       "/api": {
-        target: "http://localhost:3001",
+        target: proxyTarget,
         changeOrigin: true,
       },
       "/uploads": {
-        target: "http://localhost:3001",
+        target: proxyTarget,
         changeOrigin: true,
       },
     },

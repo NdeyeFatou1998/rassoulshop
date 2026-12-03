@@ -36,7 +36,7 @@ export async function fetchProducts({ category, limit, sort } = {}) {
     if (!response.ok) throw new Error("API indisponible");
 
     const data = await response.json();
-    return data.products;
+    return Array.isArray(data.products) ? data.products : [];
   } catch (error) {
     console.warn("API indisponible:", error.message);
     return [];
@@ -46,17 +46,14 @@ export async function fetchProducts({ category, limit, sort } = {}) {
 /**
  * Récupère un produit par son ID
  * @param {number} id - ID du produit
- * @returns {Promise<Object>} Détail du produit
+ * @param {AbortSignal} [options.signal] - Annule la requête à la sortie de la fiche
+ * @returns {Promise<Object|null>} Détail du produit, ou null si introuvable
  */
-export async function fetchProductById(id) {
-  try {
-    const response = await fetch(`${API_BASE}/products/${id}`);
-    if (!response.ok) throw new Error("Produit introuvable");
-    return await response.json();
-  } catch (error) {
-    console.warn("Erreur récupération produit:", error.message);
-    return null;
-  }
+export async function fetchProductById(id, { signal } = {}) {
+  const response = await fetch(`${API_BASE}/products/${id}`, { signal });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Impossible de charger le produit");
+  return response.json();
 }
 
 /**
@@ -90,6 +87,19 @@ export async function fetchCategoriesFull({ activeOnly = true } = {}) {
     return Array.isArray(data.categoriesFull) ? data.categoriesFull : [];
   } catch (error) {
     console.warn("Erreur catégories complètes:", error.message);
+    return [];
+  }
+}
+
+/** GET /api/gift-boxes — Box cadeaux publiques */
+export async function fetchGiftBoxes() {
+  try {
+    const response = await fetch(`${API_BASE}/gift-boxes`);
+    if (!response.ok) throw new Error("Box cadeaux indisponibles");
+    const { giftBoxes } = await response.json();
+    return Array.isArray(giftBoxes) ? giftBoxes.filter((box) => box.active) : [];
+  } catch (error) {
+    console.warn("Erreur récupération box cadeaux:", error.message);
     return [];
   }
 }

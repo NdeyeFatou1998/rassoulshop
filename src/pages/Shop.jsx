@@ -11,6 +11,7 @@ const COFFRETS_CATEGORY = COFFRETS_CATEGORY_SLUG;
 export default function Shop() {
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get("category") || null;
+  const initialSearch = searchParams.get("q") || "";
 
   if (initialCategory === COFFRETS_CATEGORY) {
     return <Navigate to="/coffrets" replace />;
@@ -22,8 +23,9 @@ export default function Shop() {
 
   return (
     <FilterableProductGrid
-      limit={100}
+      limit={null}
       defaultCategory={initialCategory}
+      defaultSearch={initialSearch}
       showFilters
       lightBackground
       premium

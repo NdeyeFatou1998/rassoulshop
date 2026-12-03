@@ -7,6 +7,7 @@ import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, RefreshCw } from "lucide-react";
 import { useCart } from "../context/CartContext";
+import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import PageHeader from "../components/ui/PageHeader";
 import { BOITES_VIP_SLUG } from "../constants/categories";
 
@@ -644,6 +645,9 @@ export default function GiftBoxDetail() {
                     </>
                   )}
                 </button>
+              </div>
+              <div className="mt-4">
+                <MobilePaymentMethods />
               </div>
             </div>
           </motion.div>

@@ -653,6 +653,14 @@
 .page-enter {
   animation: pageEnter 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
+/* Entrée des pages publiques : « backwards » pour ne laisser aucun transform
+   après l'animation (sinon les éléments position: fixed des pages seraient décalés) */
+.route-enter {
+  animation: pageEnter 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-enter { animation: none; }
+}
 
 @keyframes spinBorder {
   0%   { transform: rotate(0deg); }
