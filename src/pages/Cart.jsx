@@ -16,7 +16,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Minus, Plus, Trash2, ShoppingCart, ArrowLeft, Truck, Shield } from "lucide-react";
 import { useCart } from "../context/CartContext";
-import { getCartLinePricing } from "../utils/pricing";
+import { getCartLinePricing, isCashOnDeliveryAvailable } from "../utils/pricing";
 import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
@@ -276,7 +276,11 @@ export default function Cart() {
                 <div className="flex items-center gap-2 text-[10px] text-muted/50">
                   <OrangeMoneyLogo className="h-6 w-auto" />
                   <WaveLogo className="h-5" />
-                  <span>Orange Money, Wave ou paiement à la livraison</span>
+                  <span>
+                    {isCashOnDeliveryAvailable(promotions)
+                      ? "Orange Money, Wave ou paiement à la livraison"
+                      : "Orange Money ou Wave"}
+                  </span>
                 </div>
               </div>
             </div>

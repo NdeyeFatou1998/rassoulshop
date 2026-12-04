@@ -26,7 +26,6 @@ export default function Home() {
         variant="premium"
         imageSrc={heroImage}
         title="L'art d'offrir"
-        subtitle="Offrez plus qu'un cadeau, offrez une émotion !"
       />
 
       <MarqueeStrip variant="dark" />

@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Truck, Phone, MapPin, User, Mail, CheckCircle, ShoppingBag } from "lucide-react";
 import { useCart } from "../context/CartContext";
-import { getCartLinePricing } from "../utils/pricing";
+import { getCartLinePricing, isCashOnDeliveryAvailable } from "../utils/pricing";
 import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
@@ -24,6 +24,8 @@ const labelCls =
 export default function Checkout() {
   const { cart, cartTotal, clearCart } = useCart();
   const promotions = usePromotions();
+  /* Paiement à la livraison masqué pendant une promotion (revient à sa fin) */
+  const codAvailable = isCashOnDeliveryAvailable(promotions);
 
   const [form, setForm] = useState({
     firstName: "", lastName: "", email: "", phone: "", address: "", notes: "",
@@ -57,6 +59,13 @@ export default function Checkout() {
     });
   }, []);
 
+  /* Promotion active : basculer sur un paiement mobile disponible */
+  useEffect(() => {
+    if (codAvailable || paymentMethod !== "cash_on_delivery") return;
+    if (omReady) setPaymentMethod("orange_money");
+    else if (waveReady) setPaymentMethod("wave");
+  }, [codAvailable, paymentMethod, omReady, waveReady]);
+
   useEffect(() => {
     if (success) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -75,6 +84,10 @@ export default function Checkout() {
     setError("");
     if (cart.length === 0) {
       setError("Votre panier est vide.");
+      return;
+    }
+    if (paymentMethod === "cash_on_delivery" && !codAvailable) {
+      setError("Le paiement à la livraison est indisponible pendant la promotion. Choisissez Orange Money ou Wave.");
       return;
     }
 
@@ -306,7 +319,7 @@ export default function Checkout() {
 
             <div>
               <p className={labelCls}>Moyen de paiement</p>
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className={`grid gap-2 sm:gap-3 ${codAvailable ? "grid-cols-3" : "grid-cols-2"}`}>
                 <label
                   className={`flex flex-col items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border cursor-pointer text-center transition-colors min-h-[108px] ${
                     !omReady
@@ -359,27 +372,29 @@ export default function Checkout() {
                   )}
                 </label>
 
-                <label
-                  className={`flex flex-col items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border cursor-pointer text-center transition-colors min-h-[108px] ${
-                    paymentMethod === "cash_on_delivery"
-                      ? "border-[#D7A12B] bg-[#D7A12B]/8"
-                      : "border-black/[0.08] hover:border-black/30"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    checked={paymentMethod === "cash_on_delivery"}
-                    onChange={() => setPaymentMethod("cash_on_delivery")}
-                    className="sr-only"
-                  />
-                  <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#D7A12B]/20 flex items-center justify-center">
-                    <Truck size={18} className="text-[#D7A12B]" />
-                  </div>
-                  <span className="text-[11px] sm:text-xs font-semibold text-[#0a0a0a] leading-tight">
-                    À la livraison
-                  </span>
-                </label>
+                {codAvailable && (
+                  <label
+                    className={`flex flex-col items-center justify-center gap-2 p-3 sm:p-4 rounded-xl border cursor-pointer text-center transition-colors min-h-[108px] ${
+                      paymentMethod === "cash_on_delivery"
+                        ? "border-[#D7A12B] bg-[#D7A12B]/8"
+                        : "border-black/[0.08] hover:border-black/30"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      checked={paymentMethod === "cash_on_delivery"}
+                      onChange={() => setPaymentMethod("cash_on_delivery")}
+                      className="sr-only"
+                    />
+                    <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-[#D7A12B]/20 flex items-center justify-center">
+                      <Truck size={18} className="text-[#D7A12B]" />
+                    </div>
+                    <span className="text-[11px] sm:text-xs font-semibold text-[#0a0a0a] leading-tight">
+                      À la livraison
+                    </span>
+                  </label>
+                )}
               </div>
             </div>
 

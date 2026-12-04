@@ -122,21 +122,23 @@ export default function Hero({ imageSrc, title, subtitle, lightBackground = fals
             animate="show"
             className="absolute bottom-4 left-0 right-0 z-10 text-center px-6 sm:px-10"
           >
-            <motion.p
-              variants={fadeUp}
-              className="font-serif max-w-xl mx-auto leading-tight tracking-wide"
-              style={{
-                fontSize: "clamp(1.1rem, 3vw, 2rem)",
-                fontWeight: 600,
-                fontStyle: "italic",
-                background: "linear-gradient(100deg, #B5811E 0%, #FCE9A8 45%, #D7A12B 70%, #F3CF5C 100%)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                backgroundClip: "text",
-              }}
-            >
-              {subtitle || "Offrez plus qu'un cadeau, offrez une émotion !"}
-            </motion.p>
+            {subtitle && (
+              <motion.p
+                variants={fadeUp}
+                className="font-serif max-w-xl mx-auto leading-tight tracking-wide"
+                style={{
+                  fontSize: "clamp(1.1rem, 3vw, 2rem)",
+                  fontWeight: 600,
+                  fontStyle: "italic",
+                  background: "linear-gradient(100deg, #B5811E 0%, #FCE9A8 45%, #D7A12B 70%, #F3CF5C 100%)",
+                  WebkitBackgroundClip: "text",
+                  WebkitTextFillColor: "transparent",
+                  backgroundClip: "text",
+                }}
+              >
+                {subtitle}
+              </motion.p>
+            )}
           </motion.div>
         </div>
       </div>

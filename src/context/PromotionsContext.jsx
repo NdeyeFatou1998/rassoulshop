@@ -23,9 +23,13 @@ export function PromotionsProvider({ children }) {
     function load() {
       fetchPromotions()
         .then((data) => {
-          if (!cancelled && data) setPromotions(data);
+          if (!cancelled && data) setPromotions({ ...data, loaded: true });
         })
-        .catch((error) => console.warn("Promotions:", error.message));
+        .catch((error) => {
+          console.warn("Promotions:", error.message);
+          /* API injoignable : on garde les prix normaux et le paiement à la livraison */
+          if (!cancelled) setPromotions((prev) => ({ ...prev, loaded: true }));
+        });
     }
 
     function onVisible() {
