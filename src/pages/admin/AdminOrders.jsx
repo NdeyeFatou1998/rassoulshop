@@ -300,13 +300,14 @@ export default function AdminOrders() {
                   <p className="text-xs text-neutral-400 mt-0.5 truncate">
                     {order.customerPhone} · {order.items.length} article(s) · {fmtDate(order.createdAt)}
                   </p>
-                  {order.items.some((item) => item.personalization || formatVariantsLabel(item.variants)) && (
+                  {order.items.some((item) => item.personalization || item.box_options || formatVariantsLabel(item.variants)) && (
                     <p className="text-[10px] text-[#D7A12B] mt-1 truncate">
                       {order.items
                         .map((item) => {
                           const parts = [];
                           const vLabel = formatVariantsLabel(item.variants);
                           if (vLabel) parts.push(vLabel);
+                          if (item.box_options) parts.push(item.box_options);
                           if (item.personalization) parts.push(`« ${item.personalization} »`);
                           return parts.join(" · ");
                         })
@@ -437,6 +438,11 @@ export default function AdminOrders() {
                           {formatVariantsLabel(item.variants) && (
                             <p className="text-xs text-[#D7A12B] mt-1 leading-snug">
                               {formatVariantsLabel(item.variants)}
+                            </p>
+                          )}
+                          {item.box_options && (
+                            <p className="text-xs text-[#D7A12B] mt-1 leading-snug">
+                              Options : {item.box_options}
                             </p>
                           )}
                           {item.personalization && (

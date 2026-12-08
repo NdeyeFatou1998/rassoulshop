@@ -19,6 +19,7 @@ export function normalizeOrder(raw) {
     const quantity = Math.max(1, Number(item.quantity) || 1);
     const unitPrice = getOrderItemUnitPrice(item);
     const personalization = item.personalization?.trim() || null;
+    const boxOptions = item.box_options?.trim() || null;
     const variants = normalizeVariants(item.variants);
     return {
       ...item,
@@ -28,6 +29,7 @@ export function normalizeOrder(raw) {
       price: unitPrice,
       quantity,
       ...(personalization ? { personalization } : {}),
+      ...(boxOptions ? { box_options: boxOptions } : {}),
       ...(variants.length ? { variants } : {}),
     };
   });

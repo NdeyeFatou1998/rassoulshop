@@ -135,6 +135,8 @@ export default function Checkout() {
         quantity,
         image: product.image || null,
         ...(personalization ? { personalization: String(personalization).trim() } : {}),
+        /* Box cadeau : emballage choisi et articles remplacés */
+        ...(product.isGiftBox && product.description ? { box_options: product.description } : {}),
         ...(variantList.length ? { variants: variantList } : {}),
       };
     });
