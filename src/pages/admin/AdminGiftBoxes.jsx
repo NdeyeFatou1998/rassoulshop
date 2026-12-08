@@ -100,6 +100,7 @@ export default function AdminGiftBoxes() {
             custom_image: item.custom_image || item.image || "",
             quantity: item.quantity || 1,
             is_replaceable: false,
+            is_personalizable: Boolean(item.is_personalizable),
             replacements: [],
           };
         }
@@ -108,6 +109,7 @@ export default function AdminGiftBoxes() {
           product_id: item.product_id,
           quantity: item.quantity || 1,
           is_replaceable: item.is_replaceable || false,
+          is_personalizable: Boolean(item.is_personalizable),
           replacements: (item.replacements || []).map((r) => r.product_id),
         };
       }),
@@ -138,7 +140,8 @@ export default function AdminGiftBoxes() {
       setForm({
         ...form,
         selectedItems: [...form.selectedItems, {
-          product_id: productId, quantity: 1, is_replaceable: false, replacements: []
+          product_id: productId, quantity: 1, is_replaceable: false, replacements: [],
+          is_personalizable: Boolean(products.find((p) => p.id === productId)?.is_personalizable),
         }]
       });
     }
@@ -164,6 +167,16 @@ export default function AdminGiftBoxes() {
           : i
       )
     });
+  }
+
+  /** Toggle « personnalisable » : le client pourra écrire sa personnalisation pour cet article */
+  function togglePersonalizable(key) {
+    setForm((prev) => ({
+      ...prev,
+      selectedItems: prev.selectedItems.map((i) =>
+        itemKey(i) === key ? { ...i, is_personalizable: !i.is_personalizable } : i
+      ),
+    }));
   }
 
   /** Toggle un produit de remplacement pour un article remplaçable */
@@ -211,6 +224,7 @@ export default function AdminGiftBoxes() {
           custom_image: customDraft.image || "",
           quantity: 1,
           is_replaceable: false,
+          is_personalizable: false,
           replacements: [],
         },
       ],
@@ -267,12 +281,14 @@ export default function AdminGiftBoxes() {
         custom_name: selItem.custom_name,
         custom_image: selItem.custom_image || null,
         quantity: selItem.quantity || 1,
+        is_personalizable: Boolean(selItem.is_personalizable),
       };
     }
     return {
       product_id: selItem.product_id,
       quantity: selItem.quantity,
       is_replaceable: selItem.is_replaceable,
+      is_personalizable: Boolean(selItem.is_personalizable),
       replacements: selItem.replacements,
     };
   }
@@ -499,7 +515,7 @@ export default function AdminGiftBoxes() {
                     <h3 className="font-semibold text-[#0a0a0a] text-lg">{box.name}</h3>
                     {box.is_customizable && (
                       <span className="text-[10px] uppercase tracking-wider bg-[#D7A12B]/20 text-[#D7A12B] px-2 py-0.5 rounded">
-                        Personnalisable
+                        Remplaçable
                       </span>
                     )}
                     {box.vip_product && (
@@ -545,6 +561,7 @@ export default function AdminGiftBoxes() {
                           )}
                           {item.quantity > 1 && <span className="text-[#D7A12B]">x{item.quantity}</span>}
                           {item.is_replaceable && <span className="ml-1">↔</span>}
+                          {item.is_personalizable && <span className="ml-1" title="Personnalisable">✎</span>}
                         </span>
                       ))}
                     </div>
@@ -733,6 +750,18 @@ export default function AdminGiftBoxes() {
                             </button>
                           </div>
                           <button
+                                  type="button"
+                                  onClick={() => togglePersonalizable(key)}
+                                  className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold transition-colors ${
+                                    item?.is_personalizable
+                                      ? "bg-[#D7A12B] text-[#0a0a0a]"
+                                      : "bg-neutral-100 text-neutral-400 hover:bg-neutral-200"
+                                  }`}
+                                  title="Le client pourra écrire sa personnalisation pour cet article (prénom, date, message…)"
+                                >
+                                  ✎ Personnalisable
+                                </button>
+                          <button
                             type="button"
                             onClick={() => removeCustomItem(key)}
                             className="p-1.5 text-red-400 hover:text-red-300"
@@ -849,6 +878,20 @@ export default function AdminGiftBoxes() {
                                     className="w-7 h-7 bg-neutral-100 text-neutral-700 rounded text-sm hover:bg-neutral-200">+</button>
                                 </div>
 
+                                {/* Personnalisable : le client écrit sa personnalisation */}
+                                <button
+                                  type="button"
+                                  onClick={() => togglePersonalizable(itemKey(selItem))}
+                                  className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold transition-colors ${
+                                    selItem?.is_personalizable
+                                      ? "bg-[#D7A12B] text-[#0a0a0a]"
+                                      : "bg-neutral-100 text-neutral-400 hover:bg-neutral-200"
+                                  }`}
+                                  title="Le client pourra écrire sa personnalisation pour cet article (prénom, date, message…)"
+                                >
+                                  ✎ Personnalisable
+                                </button>
+
                                 {/* Checkbox remplaçable (visible si box personnalisable) */}
                                 {form.is_customizable && (
                                   <button
@@ -948,7 +991,7 @@ export default function AdminGiftBoxes() {
               {/* Box personnalisable + Statut en ligne */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="admin-label">Box personnalisable</label>
+                  <label className="admin-label">Articles remplaçables</label>
                   <select
                     value={form.is_customizable ? "true" : "false"}
                     onChange={(e) => setForm({ ...form, is_customizable: e.target.value === "true" })}

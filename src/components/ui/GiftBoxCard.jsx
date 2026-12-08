@@ -58,7 +58,7 @@ export default function GiftBoxCard({ box, index = 0, showBoxBadge = false }) {
               -{pricing.discountPercent}%
             </span>
           )}
-          {box.is_customizable && (
+          {(box.is_customizable || box.items?.some((item) => item.is_personalizable)) && (
             <span className="text-[8px] uppercase tracking-[0.12em] font-extrabold px-2 py-0.5 rounded-sm bg-[#D7A12B] text-[#0a0a0a]">
               Personnalisable
             </span>

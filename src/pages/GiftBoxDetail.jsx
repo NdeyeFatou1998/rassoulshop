@@ -5,7 +5,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, RefreshCw } from "lucide-react";
+import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, RefreshCw, PenLine } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import PageHeader from "../components/ui/PageHeader";
@@ -48,6 +48,10 @@ export default function GiftBoxDetail() {
   const [vipProductId, setVipProductId] = useState(null);
   const [replacements, setReplacements] = useState({});
   const [qty, setQty] = useState(1);
+  /* Personnalisation écrite par le client, par article personnalisable : { [item_id]: texte } */
+  const [personalizations, setPersonalizations] = useState({});
+
+  const PERSO_MAX_LENGTH = 150;
 
   useEffect(() => {
     async function load() {
@@ -90,9 +94,26 @@ export default function GiftBoxDetail() {
     return total;
   }
 
+  /* Articles personnalisables encore présents (un article remplacé n'est plus personnalisé) */
+  function getPersonalizableItems() {
+    return (box?.items || []).filter((item) => item.is_personalizable && !replacements[item.item_id]);
+  }
+
+  /* « Tapis : Awa & Moussa | Montre : 12.05.2024 » */
+  function buildPersonalizationText() {
+    return getPersonalizableItems()
+      .map((item) => {
+        const text = String(personalizations[item.item_id] || "").trim();
+        return text ? `${item.title} : ${text}` : null;
+      })
+      .filter(Boolean)
+      .join(" | ");
+  }
+
   function handleAdd() {
     if (!box) return;
     const finalPrice = calcPrice();
+    const personalizationText = buildPersonalizationText();
     let desc = imposedVip
       ? `Boîte VIP incluse: ${imposedVip.title}`
       : boxType === "vip" && vipProductId
@@ -114,8 +135,14 @@ export default function GiftBoxDetail() {
         image: box.image || DEFAULT_IMG,
         description: desc,
         isGiftBox: true,
+        /* La box garde la remise « autres articles », même avec des articles personnalisés */
+        is_personalizable: Boolean(personalizationText),
+        _cartListPrice: finalPrice,
+        _cartOwnPrice: null,
+        _cartPersonalized: false,
       },
-      qty
+      qty,
+      personalizationText || null
     );
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1600);
@@ -148,6 +175,7 @@ export default function GiftBoxDetail() {
   const finalPrice = pricing.finalPrice;
   const selectedVip = getSelectedVipProduct();
   const vipExtraPrice = selectedVip ? parseFloat(selectedVip.price) || 0 : 0;
+  const personalizableItems = getPersonalizableItems();
 
   return (
     <>
@@ -269,6 +297,11 @@ export default function GiftBoxDetail() {
                             {item.is_replaceable && (
                               <span className="absolute top-1 left-1 flex items-center gap-0.5 text-[6px] uppercase font-bold bg-[#D7A12B] text-[#0a0a0a] px-1.5 py-[2px] rounded-full leading-none">
                                 <RefreshCw size={6} /> Remp.
+                              </span>
+                            )}
+                            {item.is_personalizable && !chosenRp && (
+                              <span className="absolute bottom-1 left-1 flex items-center gap-0.5 text-[6px] uppercase font-bold bg-[#0a0a0a] text-[#D7A12B] px-1.5 py-[2px] rounded-full leading-none">
+                                <PenLine size={6} /> Perso.
                               </span>
                             )}
                             {item.quantity > 1 && (
@@ -417,6 +450,61 @@ export default function GiftBoxDetail() {
                       );
                     })()}
                 </AnimatePresence>
+              </div>
+            )}
+
+            {/* Personnalisation des articles */}
+            {personalizableItems.length > 0 && (
+              <div>
+                <h2 className="text-[10px] uppercase tracking-[0.22em] text-[#8B6914] font-semibold mb-1.5 flex items-center gap-1.5">
+                  <PenLine size={12} className="text-[#D7A12B]" /> Personnalisation
+                </h2>
+                <p className="text-xs text-neutral-500 mb-3 leading-relaxed">
+                  Écrivez ce que vous souhaitez faire inscrire sur chaque article (prénom, date, message…).
+                  Laissez vide pour ne pas personnaliser.
+                </p>
+                <div className="space-y-3">
+                  {personalizableItems.map((item) => {
+                    const inputId = `perso-${item.item_id}`;
+                    const value = personalizations[item.item_id] || "";
+                    return (
+                      <div key={item.item_id} className="flex gap-3 items-start">
+                        <div className="w-12 h-12 flex-shrink-0 rounded-lg overflow-hidden bg-neutral-100 border border-black/[0.06]">
+                          <img
+                            src={item.image || DEFAULT_IMG}
+                            alt=""
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.src = DEFAULT_IMG;
+                            }}
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <label htmlFor={inputId} className="block text-xs font-semibold text-[#0a0a0a] mb-1">
+                            {item.title}
+                            {item.quantity > 1 && <span className="text-neutral-400 font-normal"> ×{item.quantity}</span>}
+                          </label>
+                          <textarea
+                            id={inputId}
+                            rows={2}
+                            maxLength={PERSO_MAX_LENGTH}
+                            value={value}
+                            onChange={(e) =>
+                              setPersonalizations((prev) => ({ ...prev, [item.item_id]: e.target.value }))
+                            }
+                            placeholder="Ex. : Awa & Moussa — 12.05.2024"
+                            className="w-full px-3 py-2 rounded-lg border border-black/[0.10] bg-white text-sm text-[#0a0a0a] placeholder-neutral-400 focus:border-[#D7A12B]/60 focus:outline-none resize-none"
+                          />
+                          {value.length > PERSO_MAX_LENGTH - 30 && (
+                            <p className="text-[10px] text-neutral-400 text-right">
+                              {value.length}/{PERSO_MAX_LENGTH}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
