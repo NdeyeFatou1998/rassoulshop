@@ -46,7 +46,7 @@ export default function About() {
   const stats = [
     { value: "500+", label: "Clients" },
     { value: "98%", label: "Satisfaction" },
-    { value: "48h", label: "Livraison" },
+    { value: "2h–4h", label: "Livraison" },
     { value: "2026", label: "Depuis" },
   ];
 

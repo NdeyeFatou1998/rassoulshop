@@ -279,7 +279,7 @@ export default function Cart() {
               {/* Badges de confiance */}
               <div className="mt-5 pt-4 border-t border-gold/[0.12] space-y-2">
                 <div className="flex items-center gap-2 text-[10px] text-muted/50">
-                  <Truck size={12} /> <span>Livraison rapide sous 48h</span>
+                  <Truck size={12} /> <span>Livraison rapide entre 2h et 4h</span>
                 </div>
                 <div className="flex items-center gap-2 text-[10px] text-muted/50">
                   <Shield size={12} /> <span>Paiement sécurisé</span>
