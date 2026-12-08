@@ -491,6 +491,15 @@ export async function updateDeliveryPrice(deliveryPrice) {
   });
 }
 
+/** PUT /api/settings/delivery-zones — Zones et tarifs de livraison */
+export async function updateDeliveryZones(zones) {
+  return apiRequest(`${API_BASE}/settings/delivery-zones`, {
+    method: "PUT",
+    headers: authHeaders(),
+    body: JSON.stringify({ zones }),
+  });
+}
+
 /** GET /api/orders/stats/summary — Statistiques dashboard (camelCase) */
 export async function fetchDashboardStats() {
   const data = await apiRequest(`${API_BASE}/orders/stats/summary`, {

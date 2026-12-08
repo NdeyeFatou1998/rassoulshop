@@ -12,7 +12,14 @@ import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
 import { formatVariantsLabel } from "../utils/cartLine";
-import { DEFAULT_DELIVERY_PRICE, fetchPublicDeliveryPrice } from "../utils/delivery";
+import {
+  fetchDeliveryZones,
+  findDeliveryLocation,
+  formatFcfa,
+  loadSavedDeliveryLocation,
+  saveDeliveryLocation,
+} from "../utils/delivery";
+import DeliveryLocationPicker from "../components/ui/DeliveryLocationPicker";
 
 const PAYMENT_REF_KEY = "rassoul_payment_order_ref";
 
@@ -37,13 +44,28 @@ export default function Checkout() {
   const [paymentMethod, setPaymentMethod] = useState("orange_money");
   const [omReady, setOmReady] = useState(true);
   const [waveReady, setWaveReady] = useState(true);
-  const [deliveryPrice, setDeliveryPrice] = useState(DEFAULT_DELIVERY_PRICE);
+  const [zones, setZones] = useState(null);
+  const [zonesError, setZonesError] = useState(false);
+  const [deliveryLocation, setDeliveryLocation] = useState(() => loadSavedDeliveryLocation());
 
-  const grandTotal = cartTotal + deliveryPrice;
+  const selectedLocation = findDeliveryLocation(zones, deliveryLocation);
+  const deliveryPrice = selectedLocation ? selectedLocation.price : null;
+  const grandTotal = cartTotal + (deliveryPrice || 0);
 
-  useEffect(() => {
-    fetchPublicDeliveryPrice().then(setDeliveryPrice);
-  }, []);
+  function loadZones() {
+    setZonesError(false);
+    fetchDeliveryZones()
+      .then(setZones)
+      .catch(() => setZonesError(true));
+  }
+
+  useEffect(loadZones, []);
+
+  function handleLocationChange(location) {
+    setDeliveryLocation(location);
+    saveDeliveryLocation(location);
+    setError("");
+  }
 
   useEffect(() => {
     Promise.all([
@@ -86,6 +108,10 @@ export default function Checkout() {
       setError("Votre panier est vide.");
       return;
     }
+    if (!selectedLocation) {
+      setError("Choisissez votre lieu de livraison pour connaître le prix de livraison.");
+      return;
+    }
     if (paymentMethod === "cash_on_delivery" && !codAvailable) {
       setError("Le paiement à la livraison est indisponible pendant la promotion. Choisissez Orange Money ou Wave.");
       return;
@@ -124,6 +150,8 @@ export default function Checkout() {
           customer_email: form.email || null,
           customer_phone: form.phone,
           delivery_address: form.address,
+          delivery_zone_id: selectedLocation.zoneId,
+          delivery_place: selectedLocation.place,
           notes: form.notes || null,
           items,
           total: grandTotal,
@@ -291,15 +319,35 @@ export default function Checkout() {
               <input {...field("phone")} required type="tel" placeholder="+221 77 000 00 00" className={inputCls} />
             </div>
 
+            <div className="pt-1">
+              <h2 className="font-serif text-lg text-[#0a0a0a] mb-3">Livraison</h2>
+              {zones ? (
+                <DeliveryLocationPicker
+                  zones={zones}
+                  value={deliveryLocation}
+                  onChange={handleLocationChange}
+                />
+              ) : zonesError ? (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm flex items-center justify-between gap-3">
+                  <span>Impossible de charger les tarifs de livraison.</span>
+                  <button type="button" onClick={loadZones} className="font-semibold underline shrink-0">
+                    Réessayer
+                  </button>
+                </div>
+              ) : (
+                <div className="h-12 rounded-xl bg-neutral-100 animate-pulse" aria-label="Chargement des tarifs de livraison" />
+              )}
+            </div>
+
             <div>
               <label className={labelCls}>
-                <span className="inline-flex items-center gap-1.5"><MapPin size={10} />Adresse de livraison *</span>
+                <span className="inline-flex items-center gap-1.5"><MapPin size={10} />Adresse précise *</span>
               </label>
               <textarea
                 {...field("address")}
                 required
                 rows={3}
-                placeholder="Rue, quartier, ville…"
+                placeholder="Rue, numéro de villa, point de repère…"
                 className={`${inputCls} resize-none`}
               />
             </div>
@@ -465,9 +513,18 @@ export default function Checkout() {
                   <span className="text-neutral-500">Sous-total</span>
                   <span className="text-[#0a0a0a]">{cartTotal.toLocaleString("fr-FR")} FCFA</span>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-neutral-500">Livraison</span>
-                  <span className="text-[#0a0a0a]">{deliveryPrice.toLocaleString("fr-FR")} FCFA</span>
+                <div className="flex justify-between gap-3 text-xs">
+                  <span className="text-neutral-500">
+                    Livraison
+                    {selectedLocation && (
+                      <span className="block text-[10px] text-neutral-400">{selectedLocation.place}</span>
+                    )}
+                  </span>
+                  {selectedLocation ? (
+                    <span className="text-[#0a0a0a]">{formatFcfa(deliveryPrice)}</span>
+                  ) : (
+                    <span className="text-neutral-400 text-right">Choisissez votre lieu</span>
+                  )}
                 </div>
                 <div className="flex justify-between font-semibold pt-2 border-t border-black/[0.08]">
                   <span className="text-sm text-[#0a0a0a]">Total</span>

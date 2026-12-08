@@ -21,19 +21,20 @@ import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
 import { formatVariantsLabel } from "../utils/cartLine";
-import { DEFAULT_DELIVERY_PRICE, fetchPublicDeliveryPrice } from "../utils/delivery";
+import { fetchDeliveryZones, formatFcfa, getMinDeliveryPrice } from "../utils/delivery";
 
 export default function Cart() {
   const { cart, cartTotal, cartCount, updateQuantity, removeFromCart, clearCart } = useCart();
   const promotions = usePromotions();
   const navigate = useNavigate();
-  const [deliveryPrice, setDeliveryPrice] = useState(DEFAULT_DELIVERY_PRICE);
+  /* Le prix de livraison dépend du lieu, choisi à l'étape suivante */
+  const [minDeliveryPrice, setMinDeliveryPrice] = useState(null);
 
   useEffect(() => {
-    fetchPublicDeliveryPrice().then(setDeliveryPrice);
+    fetchDeliveryZones()
+      .then((zones) => setMinDeliveryPrice(getMinDeliveryPrice(zones)))
+      .catch(() => {});
   }, []);
-
-  const grandTotal = cartTotal + deliveryPrice;
 
   return (
     <section className="w-full px-4 md:px-8 lg:px-12 pt-24 md:pt-32 pb-32">
@@ -234,17 +235,27 @@ export default function Cart() {
                   <span className="text-muted">Sous-total</span>
                   <span className="text-cream">{cartTotal.toLocaleString("fr-FR")} FCFA</span>
                 </div>
-                <div className="flex justify-between text-[12px] md:text-sm">
+                <div className="flex justify-between gap-3 text-[12px] md:text-sm">
                   <span className="text-muted">Livraison</span>
-                  <span className="text-cream">{deliveryPrice.toLocaleString("fr-FR")} FCFA</span>
+                  <span className="text-cream text-right">
+                    Selon votre lieu
+                    {minDeliveryPrice != null && (
+                      <span className="block text-[10px] md:text-[11px] text-muted">
+                        dès {formatFcfa(minDeliveryPrice)}
+                      </span>
+                    )}
+                  </span>
                 </div>
               </div>
 
               {/* Total avec gradient doré */}
               <div className="flex justify-between items-center mb-6">
-                <span className="text-[12px] md:text-sm font-semibold text-cream">Total</span>
+                <span className="text-[12px] md:text-sm font-semibold text-cream">
+                  Total
+                  <span className="block text-[10px] font-normal text-muted">hors livraison</span>
+                </span>
                 <span className="text-lg md:text-xl font-serif font-bold text-gradient-gold">
-                  {grandTotal.toLocaleString("fr-FR")} FCFA
+                  {cartTotal.toLocaleString("fr-FR")} FCFA
                 </span>
               </div>
 
