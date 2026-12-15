@@ -11,6 +11,38 @@ import { getCartLineKey, normalizeCartItem, normalizeVariants } from "../utils/c
 
 const CartContext = createContext();
 
+/*
+ * Paiement en ligne (Wave / Orange Money) : le panier n'est vidé qu'une fois le
+ * paiement confirmé. Si le client revient en arrière depuis la page de paiement,
+ * son panier est intact.
+ */
+const PENDING_PAYMENT_KEY = "rassoul_pending_payment_ref";
+
+export function markPendingPayment(ref) {
+  if (!ref) return;
+  try {
+    localStorage.setItem(PENDING_PAYMENT_KEY, ref);
+  } catch {
+    /* ignore */
+  }
+}
+
+function getPendingPayment() {
+  try {
+    return localStorage.getItem(PENDING_PAYMENT_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function clearPendingPayment() {
+  try {
+    localStorage.removeItem(PENDING_PAYMENT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function useCart() {
   return useContext(CartContext);
 }
@@ -33,6 +65,41 @@ export function CartProvider({ children }) {
   useEffect(() => {
     localStorage.setItem("rassoul_cart", JSON.stringify(cart));
   }, [cart]);
+
+  /* Paiement en attente : vider le panier seulement si la commande est payée */
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkPendingPayment() {
+      const ref = getPendingPayment();
+      if (!ref) return;
+      try {
+        const res = await fetch(`/api/payments/order/${encodeURIComponent(ref)}`);
+        const data = await res.json();
+        if (cancelled || !data?.success) return;
+        const status = data.order?.payment_status;
+        if (status === "paid") {
+          setCart([]);
+          clearPendingPayment();
+        } else if (status === "failed") {
+          clearPendingPayment();
+        }
+      } catch {
+        /* réseau : on réessaiera au prochain chargement */
+      }
+    }
+
+    function handlePageShow(event) {
+      if (event.persisted) checkPendingPayment();
+    }
+
+    checkPendingPayment();
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, []);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -97,6 +164,7 @@ export function CartProvider({ children }) {
 
   function clearCart() {
     setCart([]);
+    clearPendingPayment();
   }
 
   return (

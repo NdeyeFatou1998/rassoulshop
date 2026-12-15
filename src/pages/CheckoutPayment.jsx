@@ -8,6 +8,7 @@ import WaveLogo from "../components/ui/WaveLogo";
 import { downloadBlobAsFile } from "../utils/downloadFile";
 import { usePromotions } from "../context/PromotionsContext";
 import { isCashOnDeliveryAvailable } from "../utils/pricing";
+import { useCart } from "../context/CartContext";
 
 const PAYMENT_REF_KEY = "rassoul_payment_order_ref";
 const OM_REF_KEY = "rassoul_om_order_ref";
@@ -44,6 +45,7 @@ export default function CheckoutPayment() {
     storedRef
   );
 
+  const { clearCart } = useCart();
   const [state, setState] = useState("loading");
   const codAvailable = isCashOnDeliveryAvailable(usePromotions());
   const [order, setOrder] = useState(null);
@@ -104,6 +106,12 @@ export default function CheckoutPayment() {
       if (timer) window.clearTimeout(timer);
     };
   }, [ref]);
+
+  /* Paiement confirmé : on vide le panier maintenant (pas avant la redirection) */
+  useEffect(() => {
+    if (state === "paid") clearCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
 
   useEffect(() => {
     if (state !== "paid" || !ref) return;

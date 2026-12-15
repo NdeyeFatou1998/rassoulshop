@@ -6,7 +6,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Truck, Phone, MapPin, User, Mail, CheckCircle, ShoppingBag } from "lucide-react";
-import { useCart } from "../context/CartContext";
+import { useCart, markPendingPayment } from "../context/CartContext";
 import { getCartLinePricing, isCashOnDeliveryAvailable } from "../utils/pricing";
 import { usePromotions } from "../context/PromotionsContext";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
@@ -87,6 +87,19 @@ export default function Checkout() {
     if (omReady) setPaymentMethod("orange_money");
     else if (waveReady) setPaymentMethod("wave");
   }, [codAvailable, paymentMethod, omReady, waveReady]);
+
+  /* Retour arrière depuis Wave / Orange Money : la page est restaurée telle
+     qu'elle était au moment de la redirection (bouton « en cours »). On la débloque. */
+  useEffect(() => {
+    function handlePageShow(event) {
+      if (event.persisted) {
+        setSubmitting(false);
+        setError("");
+      }
+    }
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   useEffect(() => {
     if (success) {
@@ -180,7 +193,8 @@ export default function Checkout() {
             /* ignore */
           }
         }
-        clearCart();
+        /* Panier conservé : il sera vidé une fois le paiement confirmé */
+        markPendingPayment(payRef);
         window.location.href = data.payment_url;
         return;
       }
