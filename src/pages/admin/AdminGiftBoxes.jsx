@@ -13,7 +13,13 @@ import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import { Trash2, Gift, Package, Check, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import { isVipProduct } from "../../constants/categories";
-import BoxItemChoices, { ChoiceAdder, VariantEditor, newChoiceId } from "../../components/admin/BoxItemChoices";
+import BoxItemChoices, {
+  ChoiceAdder,
+  VariantEditor,
+  newChoiceId,
+  replacementPrices,
+} from "../../components/admin/BoxItemChoices";
+import BoxArticleSettings from "../../components/admin/BoxArticleSettings";
 
 /** Article renvoyé par l'API → état du formulaire */
 function itemFromApi(item) {
@@ -34,6 +40,7 @@ function itemFromApi(item) {
     is_replaceable: Boolean(item.is_replaceable),
     is_personalizable: Boolean(item.is_personalizable),
     replacements: (item.replacements || []).map((r) => r.product_id),
+    replacement_prices: replacementPrices(item.replacements),
     alternatives: item.alternatives || [],
     variants: item.variants || [],
   };
@@ -66,6 +73,7 @@ function serializeItemPayload(item) {
     is_replaceable: Boolean(item.is_replaceable),
     is_personalizable: Boolean(item.is_personalizable),
     replacements: item.replacements,
+    replacement_prices: item.replacement_prices || {},
     alternatives: item.alternatives,
     variants: item.variants,
   };
@@ -92,6 +100,8 @@ export default function AdminGiftBoxes() {
   const [variantTypes, setVariantTypes] = useState([]);
   /* Article dont le panneau de réglages est ouvert */
   const [openKey, setOpenKey] = useState(null);
+  /* Écran « Régler par article » : un réglage pour tous les box */
+  const [byArticle, setByArticle] = useState(false);
 
   /* État du formulaire box avec personnalisation */
   const emptyForm = {
@@ -106,8 +116,8 @@ export default function AdminGiftBoxes() {
   const [form, setForm] = useState(emptyForm);
 
   /* Charger les boxes et les produits */
-  async function loadGiftBoxes() {
-    setLoading(true);
+  async function loadGiftBoxes({ quiet = false } = {}) {
+    if (!quiet) setLoading(true);
     try {
       const res = await fetch("/api/gift-boxes?admin=true", {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -519,6 +529,7 @@ export default function AdminGiftBoxes() {
               similar={findSimilar(title)}
               variantTypes={variantTypes}
               products={activeProducts}
+              searchHint={title}
               onChange={(patch) => updateItem(item.key, patch)}
             />
           )
@@ -540,16 +551,35 @@ export default function AdminGiftBoxes() {
             Créer des boxes cadeaux composées d&apos;articles
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setByArticle((v) => !v)}
+          aria-pressed={byArticle}
+          className="px-4 py-2 border border-[#D7A12B] text-[#8B6914] font-semibold text-sm uppercase tracking-wider rounded-lg hover:bg-[#D7A12B]/10"
+        >
+          {byArticle ? "Voir les box" : "Régler par article"}
+        </button>
         <button
           onClick={handleNew}
           className="px-4 py-2 bg-[#D7A12B] text-[#0a0a0a] font-semibold text-sm uppercase tracking-wider rounded-lg hover:bg-[#E8B945] transition-all duration-300"
         >
           + Nouvelle Box
         </button>
+        </div>
       </div>
 
-      {/* Liste des boxes */}
-      {loading ? (
+      {byArticle && (
+        <BoxArticleSettings
+          giftBoxes={giftBoxes}
+          products={products.filter((p) => p.active)}
+          variantTypes={variantTypes}
+          onSaved={() => loadGiftBoxes({ quiet: true })}
+        />
+      )}
+
+      {/* Liste des boxes (reste montée pendant un rechargement de l'écran par article) */}
+      {byArticle ? null : loading ? (
         <div className="text-center py-12 text-neutral-500">Chargement...</div>
       ) : giftBoxes.length === 0 ? (
         <div className="text-center py-16 text-neutral-400">

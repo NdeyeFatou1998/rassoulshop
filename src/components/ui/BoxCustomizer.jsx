@@ -132,7 +132,7 @@ export default function BoxCustomizer({ box, selections, onChange }) {
                   className="scroll-mt-24 rounded-xl border border-black/[0.08] bg-white p-3 space-y-3"
                 >
                   <div className="flex items-center gap-3">
-                    <Thumb src={chosen?.image || optionImage || item.image} />
+                    <Thumb src={optionImage || chosen?.image || item.image} />
                     <p className="text-sm font-semibold text-[#0a0a0a]">
                       {chosen?.title || item.title}
                       {item.quantity > 1 && <span className="text-neutral-400 font-normal"> ×{item.quantity}</span>}

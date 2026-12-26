@@ -4,7 +4,7 @@
  */
 
 import { useState } from "react";
-import { Plus, X, Image as ImageIcon, Check, Package, Copy } from "lucide-react";
+import { Plus, X, Image as ImageIcon, Check, Package, Copy, Search } from "lucide-react";
 
 const DEFAULT_TYPES = ["Couleur", "Taille", "Modèle"];
 
@@ -207,15 +207,190 @@ export function VariantEditor({ groups, variantTypes, onChange }) {
   );
 }
 
+/** Suppléments des modèles renvoyés par l'API : { [product_id]: montant } */
+export function replacementPrices(replacements) {
+  return Object.fromEntries((replacements || []).map((r) => [r.product_id, r.supplement || 0]));
+}
+
+/** Minuscules sans accents, pour comparer des noms d'articles */
+export function normalizeName(text) {
+  return String(text || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Produits de la boutique proposés à la place de l'article, avec leur supplément */
+function ShopModels({ item, products, searchHint, onChange }) {
+  const chosen = item.replacements || [];
+  const prices = item.replacement_prices || {};
+  const matches = (query) => {
+    const wanted = normalizeName(query);
+    return products.filter(
+      (p) =>
+        p.id !== item.product_id &&
+        normalizeName(`${p.title} ${p.category || ""}`).includes(wanted)
+    );
+  };
+  /* « Montre bracelet » : on cherche « montre » ; rien à proposer pour « Coran » → tout afficher */
+  const hint = normalizeName(searchHint).split(" ")[0].replace(/s$/, "");
+  const [query, setQuery] = useState(() => (hint && matches(hint).length ? hint : ""));
+  const [included, setIncluded] = useState("");
+  const found = matches(query);
+  /* Les modèles déjà choisis restent visibles même si la recherche les exclut */
+  const shown = [...found, ...products.filter((p) => chosen.includes(p.id) && !found.includes(p))];
+
+  function setChosen(ids) {
+    onChange({ replacements: ids });
+  }
+
+  function toggle(id) {
+    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  }
+
+  /** « Inclus jusqu'à X » : le client paie ce qui dépasse */
+  function applyIncludedPrice() {
+    const limit = Number(included) || 0;
+    onChange({
+      replacement_prices: {
+        ...prices,
+        ...Object.fromEntries(
+          products
+            .filter((p) => chosen.includes(p.id))
+            .map((p) => [p.id, Math.max(0, (Number(p.price) || 0) - limit)])
+        ),
+      },
+    });
+  }
+
+  const fieldClass =
+    "px-2 py-1.5 bg-white border border-black/[0.12] rounded-lg text-xs text-[#0a0a0a] focus:border-[#D7A12B] focus:outline-none";
+  const buttonClass =
+    "px-2.5 py-1.5 rounded-lg border border-black/[0.12] bg-white text-[11px] text-neutral-700 hover:border-[#D7A12B] disabled:opacity-40";
+
+  return (
+    <div className="space-y-2">
+      <p className="text-[11px] text-neutral-500">
+        Ou par un modèle de la boutique, avec ses couleurs et tailles
+        {chosen.length > 0 && ` (${chosen.length} choisi${chosen.length > 1 ? "s" : ""})`} :
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="relative flex-1 min-w-[150px]">
+          <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-neutral-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+            placeholder="Chercher : montre, bague, sac…"
+            aria-label="Chercher un produit de la boutique"
+            className={`${fieldClass} w-full pl-7`}
+          />
+        </label>
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={!found.length}
+          onClick={() => setChosen([...new Set([...chosen, ...found.map((p) => p.id)])])}
+        >
+          Tout cocher ({found.length})
+        </button>
+        <button type="button" className={buttonClass} disabled={!chosen.length} onClick={() => setChosen([])}>
+          Tout décocher
+        </button>
+      </div>
+
+      {chosen.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-neutral-600">
+          Inclus jusqu&apos;à
+          <input
+            type="number"
+            min="0"
+            value={included}
+            onChange={(e) => setIncluded(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+            aria-label="Prix inclus dans le box"
+            className={`${fieldClass} w-24`}
+          />
+          F, au-delà le client paie la différence
+          <button type="button" className={buttonClass} disabled={included === ""} onClick={applyIncludedPrice}>
+            Calculer les suppléments
+          </button>
+        </div>
+      )}
+
+      <div className="space-y-1 max-h-56 overflow-y-auto">
+        {shown.map((p) => {
+          const checked = chosen.includes(p.id);
+          const options = (p.variant_types || []).reduce((n, t) => n + (t.options?.length || 0), 0);
+          return (
+            <div
+              key={p.id}
+              className={`flex flex-wrap items-center gap-2 px-2 py-1.5 rounded border text-xs ${
+                checked ? "bg-[#D7A12B]/10 border-[#D7A12B]/40" : "bg-white border-black/[0.12]"
+              }`}
+            >
+              <button
+                type="button"
+                aria-pressed={checked}
+                onClick={() => toggle(p.id)}
+                className="flex items-center gap-2 flex-1 min-w-[200px] text-left"
+              >
+                <span
+                  className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${
+                    checked ? "bg-[#D7A12B] border-[#D7A12B]" : "border-black/[0.15]"
+                  }`}
+                >
+                  {checked && <Check size={10} className="text-[#0a0a0a]" />}
+                </span>
+                {p.image ? (
+                  <img src={p.image} alt="" className="w-8 h-8 rounded object-cover flex-shrink-0" />
+                ) : (
+                  <Package size={12} className="text-neutral-400 flex-shrink-0" />
+                )}
+                <span className="min-w-0">
+                  <span className="block truncate text-[#0a0a0a]">{p.title}</span>
+                  <span className="block text-[10px] text-neutral-500">
+                    {(Number(p.price) || 0).toLocaleString("fr-FR")} F
+                    {options > 0 && ` · ${options} choix`}
+                  </span>
+                </span>
+              </button>
+              {checked && (
+                <label className="flex items-center gap-1 ml-auto text-[10px] text-neutral-500 flex-shrink-0">
+                  Supplément
+                  <input
+                    type="number"
+                    min="0"
+                    value={prices[p.id] ?? 0}
+                    onChange={(e) =>
+                      onChange({ replacement_prices: { ...prices, [p.id]: e.target.value } })
+                    }
+                    onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+                    className={`${fieldClass} w-20`}
+                  />
+                  F
+                </label>
+              )}
+            </div>
+          );
+        })}
+        {shown.length === 0 && <p className="text-[11px] text-neutral-400 py-2">Aucun produit trouvé.</p>}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Panneau de réglages d'un article inclus.
  * `product` : produit du catalogue lié (absent pour un article libre).
  * `similar` : même article déjà réglé dans un autre box, pour recopier.
+ * `searchHint` : nom de l'article, pour proposer les produits de la boutique du même genre.
  */
-export default function BoxItemChoices({ item, product, similar, variantTypes, products, onChange }) {
+export default function BoxItemChoices({ item, product, similar, variantTypes, products, searchHint, onChange }) {
   const variants = item.variants || [];
   const alternatives = item.alternatives || [];
-  const replacements = item.replacements || [];
   const productGroups = (product?.variant_types || [])
     .filter((t) => t.options?.length)
     .map((t) => ({
@@ -227,14 +402,6 @@ export default function BoxItemChoices({ item, product, similar, variantTypes, p
         price: Number(o.price_modifier) || 0,
       })),
     }));
-
-  function toggleReplacement(productId) {
-    onChange({
-      replacements: replacements.includes(productId)
-        ? replacements.filter((id) => id !== productId)
-        : [...replacements, productId],
-    });
-  }
 
   const shortcutClass =
     "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-black/[0.12] bg-white text-[11px] text-neutral-700 hover:border-[#D7A12B]";
@@ -269,6 +436,7 @@ export default function BoxItemChoices({ item, product, similar, variantTypes, p
                           is_replaceable: true,
                           alternatives: similar.item.alternatives || [],
                           replacements: (similar.item.replacements || []).map((r) => r.product_id),
+                          replacement_prices: replacementPrices(similar.item.replacements),
                         }
                       : {}),
                   })
@@ -312,46 +480,7 @@ export default function BoxItemChoices({ item, product, similar, variantTypes, p
             </div>
 
             {products.length > 0 && (
-              <div>
-                <p className="text-[11px] text-neutral-500 mb-1">
-                  Ou par un produit du catalogue
-                  {replacements.length > 0 && ` (${replacements.length} choisi${replacements.length > 1 ? "s" : ""})`} :
-                </p>
-                <div className="space-y-1 max-h-40 overflow-y-auto">
-                  {products
-                    .filter((p) => p.id !== item.product_id)
-                    .map((p) => {
-                      const checked = replacements.includes(p.id);
-                      return (
-                        <button
-                          type="button"
-                          key={p.id}
-                          aria-pressed={checked}
-                          onClick={() => toggleReplacement(p.id)}
-                          className={`w-full flex items-center gap-2 px-3 py-1.5 rounded border text-left text-xs ${
-                            checked
-                              ? "bg-[#D7A12B]/10 border-[#D7A12B]/40"
-                              : "bg-white border-black/[0.12]"
-                          }`}
-                        >
-                          <span
-                            className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${
-                              checked ? "bg-[#D7A12B] border-[#D7A12B]" : "border-black/[0.15]"
-                            }`}
-                          >
-                            {checked && <Check size={10} className="text-[#0a0a0a]" />}
-                          </span>
-                          {p.image ? (
-                            <img src={p.image} alt="" className="w-7 h-7 rounded object-cover" />
-                          ) : (
-                            <Package size={12} className="text-neutral-400" />
-                          )}
-                          <span className="truncate flex-1 text-[#0a0a0a]">{p.title}</span>
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
+              <ShopModels item={item} products={products} searchHint={searchHint} onChange={onChange} />
             )}
           </div>
         )}

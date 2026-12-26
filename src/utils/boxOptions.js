@@ -12,12 +12,16 @@
 /** Remplaçants d'un article : produits du catalogue puis articles saisis par l'admin */
 export function getReplacementChoices(item) {
   if (!item?.is_replaceable) return [];
-  const catalogue = (item.replacements || []).map((r) => ({
-    key: `p-${r.product_id}`,
-    title: r.title,
-    image: r.image,
-    price: 0,
-  }));
+  /* Modèles de la boutique : supplément fixé par l'admin, couleurs et tailles du produit */
+  const catalogue = (item.replacements || [])
+    .filter((r) => r.active !== false)
+    .map((r) => ({
+      key: `p-${r.product_id}`,
+      title: r.title,
+      image: r.image,
+      price: Number(r.supplement) || 0,
+      variants: r.variants || [],
+    }));
   const free = (item.alternatives || []).map((a) => ({
     key: `a-${a.id}`,
     title: a.name,
@@ -33,10 +37,11 @@ export function getChosenReplacement(item, selections) {
   return getReplacementChoices(item).find((c) => c.key === key) || null;
 }
 
-/** Un article remplacé perd ses choix : ils décrivent l'article d'origine */
+/** Article remplacé : ses choix laissent place à ceux du modèle qui le remplace */
 export function getVariantGroups(item, selections) {
-  if (getChosenReplacement(item, selections)) return [];
-  return (item?.variants || []).filter((g) => g.options?.length);
+  const replacement = getChosenReplacement(item, selections);
+  const groups = replacement ? replacement.variants : item?.variants;
+  return (groups || []).filter((g) => g.options?.length);
 }
 
 /** Option retenue ; une seule option possible = retenue d'office */
@@ -61,7 +66,7 @@ export function getMissingChoices(box, selections) {
   return getDeliveredItems(box, selections).flatMap((item) =>
     getVariantGroups(item, selections)
       .filter((group) => !getSelectedOption(item, group, selections))
-      .map((group) => `${item.title} : ${group.type}`)
+      .map((group) => `${getChosenReplacement(item, selections)?.title || item.title} : ${group.type}`)
   );
 }
 
@@ -81,7 +86,10 @@ export function getBoxExtras(box, selections) {
     for (const group of getVariantGroups(item, selections)) {
       const option = getSelectedOption(item, group, selections);
       if (option?.price) {
-        lines.push({ label: `${item.title} · ${option.name}`, price: Number(option.price) });
+        lines.push({
+          label: `${replacement?.title || item.title} · ${option.name}`,
+          price: Number(option.price),
+        });
       }
     }
   }
@@ -127,7 +135,7 @@ export function describeBoxChoices(box, selections) {
     if (item.is_addon) {
       parts.push(`Ajouté : ${item.title}${quantity}${chosen ? ` (${chosen})` : ""}`);
     } else if (replacement) {
-      parts.push(`${item.title} → ${replacement.title}`);
+      parts.push(`${item.title} → ${replacement.title}${chosen ? ` (${chosen})` : ""}`);
     } else if (chosen) {
       parts.push(`${item.title} : ${chosen}`);
     }

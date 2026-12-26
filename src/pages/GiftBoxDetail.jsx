@@ -317,7 +317,7 @@ export default function GiftBoxDetail() {
                     const optionImg = getVariantGroups(item, selections)
                       .map((g) => getSelectedOption(item, g, selections)?.image)
                       .find(Boolean);
-                    const displayImg = chosenRp?.image || optionImg || item.image || DEFAULT_IMG;
+                    const displayImg = optionImg || chosenRp?.image || item.image || DEFAULT_IMG;
                     const displayName = chosenRp?.title || item.title;
 
                     return (
