@@ -178,6 +178,8 @@ export function CartProvider({ children }) {
             _cartListPrice: change.list_price,
             _cartOwnPrice: change.own_price,
             _cartPersonalized: change.personalized,
+            /* Le serveur vient de décider : l'ancienne date de fin (peut-être prolongée) ne compte plus */
+            promo_ends_at: null,
           },
         };
       })
