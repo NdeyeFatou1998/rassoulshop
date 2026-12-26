@@ -6,11 +6,8 @@ import { Link } from "react-router-dom";
 import { BRAND_LOGO } from "../../constants/brand";
 import OrangeMoneyLogo from "../ui/OrangeMoneyLogo";
 import WaveLogo from "../ui/WaveLogo";
-import { usePromotions } from "../../context/PromotionsContext";
-import { isCashOnDeliveryAvailable } from "../../utils/pricing";
 
 export default function Footer() {
-  const codAvailable = isCashOnDeliveryAvailable(usePromotions());
   return (
     <footer className="border-t border-gold/[0.15]" style={{ background: "#0a0a0a" }}>
       <div className="max-w-7xl mx-auto px-5 md:px-10 py-12 md:py-16">
@@ -82,7 +79,6 @@ export default function Footer() {
           <div className="flex items-center gap-3">
             <OrangeMoneyLogo className="h-10 w-auto" />
             <WaveLogo className="h-9" />
-            {codAvailable && <span className="text-[11px] text-white/55">ou paiement à la livraison</span>}
           </div>
         </div>
 

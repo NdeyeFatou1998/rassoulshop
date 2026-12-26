@@ -6,8 +6,6 @@ import { BRAND_LOGO } from "../constants/brand";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
 import { downloadBlobAsFile } from "../utils/downloadFile";
-import { usePromotions } from "../context/PromotionsContext";
-import { isCashOnDeliveryAvailable } from "../utils/pricing";
 import { useCart } from "../context/CartContext";
 
 const PAYMENT_REF_KEY = "rassoul_payment_order_ref";
@@ -47,7 +45,6 @@ export default function CheckoutPayment() {
 
   const { clearCart } = useCart();
   const [state, setState] = useState("loading");
-  const codAvailable = isCashOnDeliveryAvailable(usePromotions());
   const [order, setOrder] = useState(null);
   const [invoiceUrl, setInvoiceUrl] = useState(null);
   const [invoiceBlob, setInvoiceBlob] = useState(null);
@@ -300,9 +297,7 @@ export default function CheckoutPayment() {
             <XCircle size={40} className="mx-auto text-red-500" />
             <h1 className="font-serif text-2xl text-[#0a0a0a]">Paiement non confirmé</h1>
             <p className="text-sm text-neutral-500">
-              {codAvailable
-                ? "Vous pouvez réessayer ou choisir le paiement à la livraison."
-                : "Vous pouvez réessayer avec Orange Money ou Wave."}
+              Vous pouvez réessayer avec Orange Money ou Wave.
             </p>
           </>
         )}

@@ -38,17 +38,9 @@ export const NO_PROMOTIONS = {
   general: { active: false, percent: 10 },
 };
 
-/** Une des deux promotions est active (le paiement à la livraison est alors masqué) */
+/** Une des deux promotions est active */
 export function isAnyPromoActive(promotions) {
   return Boolean(promotions?.personalized?.active || promotions?.general?.active);
-}
-
-/**
- * Paiement à la livraison proposé : promotions chargées et aucune active.
- * Revient automatiquement dès que l'admin désactive les promotions.
- */
-export function isCashOnDeliveryAvailable(promotions) {
-  return Boolean(promotions?.loaded) && !isAnyPromoActive(promotions);
 }
 
 /** Pourcentage de remise globale applicable (0 si aucune promo active) */

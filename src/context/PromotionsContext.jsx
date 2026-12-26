@@ -27,7 +27,7 @@ export function PromotionsProvider({ children }) {
         })
         .catch((error) => {
           console.warn("Promotions:", error.message);
-          /* API injoignable : on garde les prix normaux et le paiement à la livraison */
+          /* API injoignable : on garde les prix normaux */
           if (!cancelled) setPromotions((prev) => ({ ...prev, loaded: true }));
         });
     }
