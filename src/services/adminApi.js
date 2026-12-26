@@ -541,3 +541,51 @@ export async function updatePromotions(promotions) {
   });
   return data.promotions;
 }
+
+/** GET /api/stats/dashboard — Statistiques de ventes ({ from, to, range, method }) */
+export async function fetchSalesDashboard(params = {}) {
+  const qs = new URLSearchParams(
+    Object.entries(params).filter(([, value]) => value)
+  ).toString();
+  return apiRequest(`${API_BASE}/stats/dashboard${qs ? `?${qs}` : ""}`, {
+    headers: authHeaders(),
+  });
+}
+
+/* ================================================================== */
+/*  ENVOIS D'ARGENT (Wave / Orange Money)                              */
+/* ================================================================== */
+
+/** GET /api/transfers — Configuration, plafonds et historique */
+export async function fetchTransfers() {
+  return apiRequest(`${API_BASE}/transfers`, { headers: authHeaders() });
+}
+
+/** GET /api/transfers/balance — Solde Wave */
+export async function fetchWaveBalance() {
+  const data = await apiRequest(`${API_BASE}/transfers/balance`, { headers: authHeaders() });
+  return data.wave;
+}
+
+/** POST /api/transfers — { provider, phone, amount, name, reason, code, requestId } */
+export async function createTransfer(payload) {
+  return apiRequest(`${API_BASE}/transfers`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify(payload),
+  });
+}
+
+/** POST /api/transfers/:id/check — Relit le statut chez l'opérateur */
+export async function checkTransfer(id) {
+  return apiRequest(`${API_BASE}/transfers/${id}/check`, { method: "POST", headers: authHeaders() });
+}
+
+/** POST /api/transfers/:id/resolve — Clôture manuelle d'un envoi incertain */
+export async function resolveTransfer(id, status, code) {
+  return apiRequest(`${API_BASE}/transfers/${id}/resolve`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: JSON.stringify({ status, code }),
+  });
+}

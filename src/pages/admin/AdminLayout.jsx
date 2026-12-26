@@ -8,11 +8,12 @@ import { useAuth } from "../../context/AuthContext";
 import {
   LayoutDashboard, Package, Image, FileText, ShoppingCart,
   Users, Tags, Gift, LogOut, Menu, X, ChevronRight, Settings,
-  Layers, ScrollText, Clock, PanelTop, Truck, BadgePercent,
+  Layers, ScrollText, Clock, PanelTop, Truck, BadgePercent, Wallet,
 } from "lucide-react";
 
 const NAV_ITEMS = [
   { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Finance", path: "/admin/finance", icon: Wallet, fullAdminOnly: true },
   { label: "Bannière", path: "/admin/banner", icon: PanelTop },
   { label: "Produits", path: "/admin/products", icon: Package },
   { label: "Lookbook", path: "/admin/lookbook", icon: Image },

@@ -59,6 +59,7 @@ import AdminSettings from "./pages/admin/AdminSettings";
 import AdminPromotions from "./pages/admin/AdminPromotions";
 import AdminDelivery from "./pages/admin/AdminDelivery";
 import AdminPointage from "./pages/admin/AdminPointage";
+import AdminFinance from "./pages/admin/AdminFinance";
 
 /**
  * ScrollToTop - Remet le scroll en haut à chaque navigation
@@ -152,6 +153,8 @@ export default function App() {
                 <Route path="about" element={<AdminAbout />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="pointage" element={<AdminPointage />} />
+                <Route path="finance" element={<AdminFinance />} />
+                <Route path="transfers" element={<Navigate to="/admin/finance?tab=envois" replace />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="suivi" element={<AdminSuivi />} />
                 <Route path="assistants" element={<Navigate to="/admin/users" replace />} />
