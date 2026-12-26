@@ -162,6 +162,30 @@ export function CartProvider({ children }) {
     );
   }
 
+  /**
+   * Prix refusés par le serveur (modifiés depuis l'ajout au panier) : on affiche les nouveaux.
+   * @param {Array<{ lineKey, list_price, own_price, personalized }>} changes
+   */
+  function applyNewPrices(changes) {
+    setCart((prev) =>
+      prev.map((item) => {
+        const change = changes.find((c) => c.lineKey === item.lineKey);
+        if (!change) return item;
+        return {
+          ...item,
+          product: {
+            ...item.product,
+            _cartListPrice: change.list_price,
+            _cartOwnPrice: change.own_price,
+            _cartPersonalized: change.personalized,
+          },
+        };
+      })
+    );
+    /* La différence peut venir d'une promotion activée ou terminée entre-temps */
+    window.dispatchEvent(new Event("rassoul:promotions-updated"));
+  }
+
   function clearCart() {
     setCart([]);
     clearPendingPayment();
@@ -176,6 +200,7 @@ export function CartProvider({ children }) {
         addToCart,
         removeFromCart,
         updateQuantity,
+        applyNewPrices,
         clearCart,
         flyTargetRef,
         bump,
