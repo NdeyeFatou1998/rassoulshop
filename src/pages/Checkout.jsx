@@ -2,7 +2,7 @@
  * Page Checkout — Passer une commande (thème premium clair)
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Phone, MapPin, User, Mail, CheckCircle, ShoppingBag } from "lucide-react";
@@ -23,13 +23,18 @@ import DeliveryLocationPicker from "../components/ui/DeliveryLocationPicker";
 
 const PAYMENT_REF_KEY = "rassoul_payment_order_ref";
 
+/* Lien privé /checkout?om_test=<clé> : essaie le nouveau paiement Orange Money avant de l'ouvrir à tous */
+function getOrangeTestKey() {
+  return new URLSearchParams(window.location.search).get("om_test") || undefined;
+}
+
 const inputCls =
   "w-full px-4 py-3 premium-input rounded-xl text-sm text-[#0a0a0a] placeholder-neutral-400 focus:border-[#D7A12B]/60 focus:outline-none transition-colors";
 const labelCls =
   "block text-[10px] uppercase tracking-[0.18em] text-neutral-600 font-semibold mb-1.5";
 
 export default function Checkout() {
-  const { cart, cartTotal, clearCart } = useCart();
+  const { cart, cartTotal, applyNewPrices, clearCart } = useCart();
   const promotions = usePromotions();
 
   const [form, setForm] = useState({
@@ -98,6 +103,12 @@ export default function Checkout() {
     }
   }, [success]);
 
+  /* Le message est sous le formulaire : l'amener à l'écran, sinon le client ne le voit pas */
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error]);
+
   function field(key) {
     return {
       value: form[key],
@@ -141,6 +152,7 @@ export default function Checkout() {
         ...(personalization ? { personalization: String(personalization).trim() } : {}),
         /* Box cadeau : emballage choisi et articles remplacés */
         ...(product.isGiftBox && product.description ? { box_options: product.description } : {}),
+        ...(product._boxSelection ? { box_selection: product._boxSelection } : {}),
         ...(variantList.length ? { variants: variantList } : {}),
       };
     });
@@ -162,9 +174,23 @@ export default function Checkout() {
           items,
           total: grandTotal,
           payment_method: paymentMethod,
+          om_test_key: getOrangeTestKey(),
         }),
       });
       const data = await res.json();
+      if (data.code === "PRICE_CHANGED") {
+        applyNewPrices(data.items.map((c) => ({ ...c, lineKey: cart[c.index]?.lineKey })));
+        const list = data.items
+          .map((c) => `« ${c.title} » : ${formatFcfa(c.old_price)} → ${formatFcfa(c.new_price)}`)
+          .join(", ");
+        setError(`Le prix a changé depuis l'ajout au panier. ${list}. Votre commande n'est pas encore passée : vérifiez le nouveau total puis validez à nouveau.`);
+        return;
+      }
+      if (data.code === "DELIVERY_PRICE_CHANGED") {
+        loadZones();
+        setError("Le prix de livraison a changé. Votre commande n'est pas encore passée : vérifiez le nouveau total puis validez à nouveau.");
+        return;
+      }
       if (!data.success) {
         setError(data.message || "Erreur lors de la commande.");
         return;
@@ -429,7 +455,7 @@ export default function Checkout() {
             </div>
 
             {error && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
+              <div ref={errorRef} role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
                 {error}
               </div>
             )}

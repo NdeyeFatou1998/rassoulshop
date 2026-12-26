@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { CheckCircle, XCircle, Loader2, Download, Mail } from "lucide-react";
+import { CheckCircle, Clock, XCircle, Loader2, Download, Mail } from "lucide-react";
 import { BRAND_LOGO } from "../constants/brand";
 import OrangeMoneyLogo from "../components/ui/OrangeMoneyLogo";
 import WaveLogo from "../components/ui/WaveLogo";
+import OrangeQrPayment from "../components/ui/OrangeQrPayment";
 import { downloadBlobAsFile } from "../utils/downloadFile";
 import { useCart } from "../context/CartContext";
 
@@ -24,6 +25,8 @@ function extractOrderRef(...candidates) {
 export default function CheckoutPayment() {
   const { ref: refParam } = useParams();
   const [params] = useSearchParams();
+  /* Retour de l'application après paiement : on attend la confirmation, sans remontrer le QR code */
+  const isReturn = useLocation().pathname.startsWith("/checkout/success");
   const storedRef = (() => {
     try {
       return sessionStorage.getItem(PAYMENT_REF_KEY) || sessionStorage.getItem(OM_REF_KEY) || "";
@@ -46,6 +49,7 @@ export default function CheckoutPayment() {
   const { clearCart } = useCart();
   const [state, setState] = useState("loading");
   const [order, setOrder] = useState(null);
+  const [qr, setQr] = useState(null);
   const [invoiceUrl, setInvoiceUrl] = useState(null);
   const [invoiceBlob, setInvoiceBlob] = useState(null);
   const [invoiceError, setInvoiceError] = useState("");
@@ -65,44 +69,82 @@ export default function CheckoutPayment() {
 
     let cancelled = false;
     let attempts = 0;
+    let failures = 0;
     const maxAttempts = 20;
+    const maxFailures = 12;
     let timer;
+    let followsQr = false;
+    let checking = false;
+
+    /* Coupure passagère : on garde l'écran affiché et on réessaie. Annoncer un échec
+       pousserait un client qui a déjà payé à payer une deuxième fois. */
+    function retryAfterFailure() {
+      failures += 1;
+      if (followsQr || failures < maxFailures) timer = window.setTimeout(check, 5000);
+      else setState("error");
+    }
 
     async function check() {
+      if (checking) return;
+      checking = true;
+      window.clearTimeout(timer);
       try {
-        const res = await fetch(`/api/payments/order/${encodeURIComponent(ref)}`);
-        const data = await res.json();
+        const res = await fetch(
+          `/api/payments/order/${encodeURIComponent(ref)}${attempts === 0 ? "?qr=1" : ""}`
+        );
         if (cancelled) return;
-        if (!data.success) {
+        if (res.status === 404) {
           setState("error");
           return;
         }
+        const data = await res.json();
+        if (cancelled) return;
+        if (!data.success) {
+          retryAfterFailure();
+          return;
+        }
+        failures = 0;
         setOrder(data.order);
+        if (data.order.orange_qr) {
+          setQr({ ...data.order.orange_qr, deadline: Date.now() + data.order.orange_qr.expires_in_ms });
+        }
         const status = data.order.payment_status;
         if (status === "paid") {
           setState("paid");
           return;
         }
-        if (status === "failed") {
+        attempts += 1;
+        /* De retour de l'application, un premier essai raté a pu être suivi d'un essai réussi */
+        if (status === "failed" && !(isReturn && attempts < maxAttempts)) {
           setState("failed");
           return;
         }
-        attempts += 1;
-        setState("pending");
-        if (attempts < maxAttempts) {
-          timer = window.setTimeout(check, 3000);
+        setState(data.order.payment_expired ? "expired" : "pending");
+        /* QR code : on suit jusqu'à la confirmation, y compris un paiement lancé juste avant la fin */
+        followsQr = data.order.payment_expired !== undefined;
+        if (followsQr || attempts < maxAttempts) {
+          timer = window.setTimeout(check, followsQr ? 5000 : 3000);
         }
       } catch {
-        if (!cancelled) setState("error");
+        if (!cancelled) retryAfterFailure();
+      } finally {
+        checking = false;
       }
     }
 
+    /* De retour depuis l'application de paiement : vérifier tout de suite */
+    function handleVisible() {
+      if (followsQr && document.visibilityState === "visible") check();
+    }
+
     check();
+    document.addEventListener("visibilitychange", handleVisible);
     return () => {
       cancelled = true;
-      if (timer) window.clearTimeout(timer);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisible);
     };
-  }, [ref]);
+  }, [ref, isReturn]);
 
   /* Paiement confirmé : on vide le panier maintenant (pas avant la redirection) */
   useEffect(() => {
@@ -278,11 +320,26 @@ export default function CheckoutPayment() {
     );
   }
 
+  const showQr = Boolean(qr && order && !isReturn);
+
   return (
-    <section className="w-full flex flex-col items-center px-4 pt-24 md:pt-28 pb-16">
+    <section className="w-full flex flex-col items-center px-4 pt-24 md:pt-28 pb-28 md:pb-16">
       <div className="max-w-sm text-center space-y-4">
         <img src={BRAND_LOGO} alt="Rassoul Shop Sn" className="h-14 w-auto mx-auto object-contain" />
-        {(state === "loading" || state === "pending") && (
+        {state === "pending" && showQr && (
+          <OrangeQrPayment order={order} qr={qr} />
+        )}
+        {state === "expired" && (
+          <>
+            <Clock size={40} className="mx-auto text-[#D7A12B]" />
+            <h1 className="font-serif text-2xl text-[#0a0a0a]">Le code de paiement a expiré</h1>
+            <p className="text-sm text-neutral-500">
+              Vous avez déjà payé ? Ne payez pas une deuxième fois : gardez cette page ouverte,
+              la confirmation peut prendre quelques minutes. Sinon, recommencez le paiement.
+            </p>
+          </>
+        )}
+        {(state === "loading" || (state === "pending" && !showQr)) && (
           <>
             <Loader2 className="mx-auto animate-spin text-[#D7A12B]" size={40} />
             <h1 className="font-serif text-2xl text-[#0a0a0a]">Confirmation du paiement</h1>
@@ -305,7 +362,7 @@ export default function CheckoutPayment() {
           to="/checkout"
           className="inline-block mt-4 px-8 py-3 rounded-full bg-[#D7A12B] text-[#0a0a0a] text-[11px] uppercase tracking-[0.2em] font-bold"
         >
-          Retour au paiement
+          {state === "pending" && showQr ? "Changer de moyen de paiement" : "Retour au paiement"}
         </Link>
       </div>
     </section>
