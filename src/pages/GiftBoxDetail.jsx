@@ -12,6 +12,7 @@ import PageHeader from "../components/ui/PageHeader";
 import { BOITES_VIP_SLUG } from "../constants/categories";
 import { usePromotions } from "../context/PromotionsContext";
 import { getGiftBoxPricing } from "../utils/pricing";
+import { getColorOptions } from "../utils/variants";
 
 const DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
@@ -46,6 +47,7 @@ export default function GiftBoxDetail() {
 
   const [boxType, setBoxType] = useState("simple");
   const [vipProductId, setVipProductId] = useState(null);
+  const [vipColorId, setVipColorId] = useState(null);
   const [replacements, setReplacements] = useState({});
   const [qty, setQty] = useState(1);
   /* Personnalisation écrite par le client, par article personnalisable : { [item_id]: texte } */
@@ -81,6 +83,18 @@ export default function GiftBoxDetail() {
   /* Boîte VIP imposée par l'admin : incluse dans le prix, aucun choix client */
   const imposedVip = box?.vip_product || null;
 
+  /* Couleurs de la boîte VIP retenue (imposée ou choisie) */
+  const activeVip = imposedVip
+    ? boxProducts.find((p) => p.id === imposedVip.id)
+    : boxType === "vip"
+      ? getSelectedVipProduct()
+      : null;
+  const vipColors = getColorOptions(activeVip);
+  /* Une seule couleur : retenue d'office */
+  const selectedColor =
+    vipColors.length === 1 ? vipColors[0] : vipColors.find((c) => c.id === vipColorId) || null;
+  const colorMissing = vipColors.length > 0 && !selectedColor;
+
   function calcPrice() {
     if (!box) return 0;
     let total = parseFloat(box.price) || 0;
@@ -111,7 +125,7 @@ export default function GiftBoxDetail() {
   }
 
   function handleAdd() {
-    if (!box) return;
+    if (!box || colorMissing) return;
     const finalPrice = calcPrice();
     const personalizationText = buildPersonalizationText();
     let desc = imposedVip
@@ -119,6 +133,7 @@ export default function GiftBoxDetail() {
       : boxType === "vip" && vipProductId
         ? `Boîte VIP: ${boxProducts.find((p) => p.id === vipProductId)?.title}`
         : "Boîte simple (offerte)";
+    if (selectedColor) desc += ` (couleur : ${selectedColor.name})`;
     if (box.items) {
       for (const item of box.items) {
         if (item.is_replaceable && replacements[item.item_id]) {
@@ -176,6 +191,43 @@ export default function GiftBoxDetail() {
   const selectedVip = getSelectedVipProduct();
   const vipExtraPrice = selectedVip ? parseFloat(selectedVip.price) || 0 : 0;
   const personalizableItems = getPersonalizableItems();
+
+  const colorPicker = vipColors.length > 0 && (
+    <div className="mt-3">
+      <p className="text-[9px] uppercase tracking-wider text-[#8B6914] font-semibold mb-2">
+        Couleur de la boîte
+        <span className="ml-2 text-neutral-500 normal-case font-normal tracking-normal">
+          · {selectedColor ? selectedColor.name : "à choisir"}
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {vipColors.map((color) => {
+          const sel = selectedColor?.id === color.id;
+          return (
+            <button
+              key={color.id}
+              type="button"
+              aria-pressed={sel}
+              onClick={() => setVipColorId(color.id)}
+              className={`flex items-center gap-2 rounded-lg border bg-white text-xs transition-all ${
+                color.image ? "p-1 pr-3" : "px-3 py-2"
+              } ${
+                sel
+                  ? "border-[#D7A12B] ring-1 ring-[#D7A12B]/40 text-[#8B6914] font-semibold"
+                  : "border-black/[0.10] text-[#0a0a0a] hover:border-[#D7A12B]/40"
+              }`}
+            >
+              {color.image && (
+                <img src={color.image} alt="" className="w-12 h-12 rounded-md object-cover" />
+              )}
+              {color.name}
+              {sel && <Check size={11} className="text-[#D7A12B]" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -530,6 +582,7 @@ export default function GiftBoxDetail() {
                     <p className="text-[10px] text-neutral-500 mt-0.5">Comprise dans le prix du coffret</p>
                   </div>
                 </div>
+                {colorPicker}
               </div>
             ) : (
             <div>
@@ -674,6 +727,7 @@ export default function GiftBoxDetail() {
                           })}
                         </div>
                       )}
+                      {colorPicker}
                     </div>
                   </motion.div>
                 )}
@@ -691,7 +745,10 @@ export default function GiftBoxDetail() {
                     <span>{fmt(parseFloat(box.price) || 0)} FCFA</span>
                   </div>
                   <div className="flex justify-between text-neutral-500">
-                    <span>Boîte VIP · {selectedVip?.title}</span>
+                    <span>
+                      Boîte VIP · {selectedVip?.title}
+                      {selectedColor && ` · ${selectedColor.name}`}
+                    </span>
                     <span>+ {fmt(vipExtraPrice)} FCFA</span>
                   </div>
                 </div>
@@ -710,6 +767,12 @@ export default function GiftBoxDetail() {
                   )}
                 </p>
               </div>
+
+              {colorMissing && (
+                <p className="mb-3 text-xs text-[#8B6914]">
+                  Choisissez la couleur de votre boîte VIP pour l&apos;ajouter au panier.
+                </p>
+              )}
 
               <div className="flex items-end gap-4">
                 <div>
@@ -738,7 +801,7 @@ export default function GiftBoxDetail() {
                 <button
                   type="button"
                   onClick={handleAdd}
-                  disabled={!imposedVip && boxType === "vip" && !vipProductId && boxProducts.length > 0}
+                  disabled={colorMissing || (!imposedVip && boxType === "vip" && !vipProductId && boxProducts.length > 0)}
                   className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold uppercase tracking-wider transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed ${
                     justAdded
                       ? "bg-emerald-500 text-white"

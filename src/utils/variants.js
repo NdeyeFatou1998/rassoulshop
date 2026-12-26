@@ -17,3 +17,15 @@ export function buildSelectedVariantsList(product, selectedVariants = {}) {
       };
     });
 }
+
+/** Type de variante « Couleur » (utilisé pour les boîtes VIP) */
+export function isColorType(name) {
+  return /^couleurs?$/i.test(String(name || "").trim());
+}
+
+/** Couleurs proposées par un produit : [{ id, name, image }] */
+export function getColorOptions(product) {
+  return (product?.variant_types || [])
+    .filter((t) => isColorType(t.name))
+    .flatMap((t) => t.options || []);
+}

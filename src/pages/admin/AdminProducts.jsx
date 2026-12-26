@@ -20,6 +20,7 @@ import {
 import { getStockAlert, DEFAULT_LOW_STOCK_THRESHOLD } from "../../utils/stockAlert";
 import { fetchShopSettings } from "../../services/adminApi";
 import { BOITES_VIP_SLUG } from "../../constants/categories";
+import { isColorType } from "../../utils/variants";
 
 export default function AdminProducts() {
   const token = localStorage.getItem("rassoul_admin_token");
@@ -210,6 +211,31 @@ export default function AdminProducts() {
     setPendingVariants([]);
   }
 
+  /* ---- Boîtes VIP : type global « Couleur », créé au premier besoin ---- */
+  async function ensureColorType() {
+    const existing = variantTypes.find((t) => isColorType(t.name));
+    if (existing) return existing;
+    const res = await fetch("/api/variant-types", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ name: "Couleur" }),
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.message || "Impossible de créer le type « Couleur »");
+    setVariantTypes((prev) => [...prev, data.variant_type]);
+    return data.variant_type;
+  }
+
+  async function createOption(productId, typeId, name, image) {
+    const res = await fetch(`/api/products/${productId}/variant-options`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ variant_type_id: typeId, name, image: image || null, price_modifier: 0 })
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.message || "Erreur lors de l'ajout");
+  }
+
   /* ---- Sauvegarder produit ---- */
   async function handleSave(e) {
     e.preventDefault();
@@ -262,6 +288,15 @@ export default function AdminProducts() {
 
       if (isNew && data.product?.id && pendingVariants.length > 0) {
         await flushPendingVariants(data.product.id);
+      }
+
+      /* Couleur saisie mais pas encore ajoutée : ne pas la perdre */
+      if (isVipForm && newOptName.trim() && data.product?.id) {
+        const type = await ensureColorType();
+        await createOption(data.product.id, type.id, newOptName.trim(), newOptImage);
+        setNewOptName("");
+        setNewOptImage("");
+        if (!isNew) loadByType(data.product.id);
       }
 
       await loadProducts();
@@ -324,33 +359,37 @@ export default function AdminProducts() {
 
   /* ---- Ajouter option variante ---- */
   async function handleAddOption() {
-    if (!newOptName.trim() || !selTypeId || !selected) return;
+    const name = newOptName.trim();
+    if (!name || !selected || (!isVipForm && !selTypeId)) return;
+    setError("");
 
-    if (selected === "new") {
-      const type = variantTypes.find((t) => String(t.id) === selTypeId);
-      setPendingVariants((prev) => [
-        ...prev,
-        {
-          tempId: `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          variant_type_id: parseInt(selTypeId, 10),
-          type_name: type?.name || "",
-          name: newOptName.trim(),
-          image: newOptImage || null,
-          price_modifier: 0,
-        },
-      ]);
+    try {
+      const type = isVipForm
+        ? await ensureColorType()
+        : variantTypes.find((t) => String(t.id) === selTypeId);
+      const typeId = type?.id ?? parseInt(selTypeId, 10);
+
+      if (selected === "new") {
+        setPendingVariants((prev) => [
+          ...prev,
+          {
+            tempId: `pending-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            variant_type_id: typeId,
+            type_name: type?.name || "",
+            name,
+            image: newOptImage || null,
+            price_modifier: 0,
+          },
+        ]);
+      } else {
+        await createOption(selected.id, typeId, name, newOptImage);
+        loadByType(selected.id);
+      }
       setNewOptName("");
       setNewOptImage("");
-      return;
+    } catch (err) {
+      setError(err.message);
     }
-
-    await fetch(`/api/products/${selected.id}/variant-options`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ variant_type_id: parseInt(selTypeId), name: newOptName.trim(), image: newOptImage || null, price_modifier: 0 })
-    });
-    setNewOptName(""); setNewOptImage("");
-    loadByType(selected.id);
   }
 
   /* ---- Supprimer option variante ---- */
@@ -396,6 +435,8 @@ export default function AdminProducts() {
   }
 
   const variantsByType = selected === "new" ? pendingToByType(pendingVariants) : byType;
+  /* Boîte VIP : la section Variantes devient « Couleurs disponibles » */
+  const isVipForm = form.category === BOITES_VIP_SLUG;
 
   const filtered = products.filter(p =>
     p.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -716,15 +757,24 @@ export default function AdminProducts() {
                 ================================================================ */}
             <div className="border border-black/[0.08] rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-[#0a0a0a] uppercase tracking-wider">Variantes</h3>
+                  <h3 className="text-xs font-semibold text-[#0a0a0a] uppercase tracking-wider">
+                    {isVipForm ? "Couleurs disponibles" : "Variantes"}
+                  </h3>
                   {selected === "new" && pendingVariants.length > 0 && (
                     <span className="text-[10px] text-[#D7A12B]/80">
-                      {pendingVariants.length} option{pendingVariants.length > 1 ? "s" : ""} — enregistrées avec le produit
+                      {pendingVariants.length} {isVipForm ? "couleur" : "option"}{pendingVariants.length > 1 ? "s" : ""} — enregistrées avec le produit
                     </span>
                   )}
                 </div>
 
-                {variantTypes.length === 0 ? (
+                {isVipForm && (
+                  <p className="text-xs text-neutral-500 leading-relaxed">
+                    Ajoutez chaque couleur de cette boîte : le client choisira parmi elles à la commande.
+                    La photo (facultative) montre la boîte dans cette couleur.
+                  </p>
+                )}
+
+                {!isVipForm && variantTypes.length === 0 ? (
                   <p className="text-xs text-neutral-400 italic">
                     Aucun type défini — créez-en dans l'onglet <span className="text-[#D7A12B]">Variantes</span>.
                   </p>
@@ -732,14 +782,16 @@ export default function AdminProducts() {
                   <>
                     {/* Formulaire compact : dropdown type + nom + prix + bouton */}
                     <div className="flex gap-2 flex-wrap items-center">
-                      <select value={selTypeId} onChange={e=>setSelTypeId(e.target.value)}
-                        className="px-3 py-2 bg-neutral-50 border border-black/[0.12] rounded-lg text-xs text-[#0a0a0a] focus:border-[#D7A12B] focus:outline-none">
-                        <option value="">— Type —</option>
-                        {variantTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                      </select>
+                      {!isVipForm && (
+                        <select value={selTypeId} onChange={e=>setSelTypeId(e.target.value)}
+                          className="px-3 py-2 bg-neutral-50 border border-black/[0.12] rounded-lg text-xs text-[#0a0a0a] focus:border-[#D7A12B] focus:outline-none">
+                          <option value="">— Type —</option>
+                          {variantTypes.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      )}
                       <input value={newOptName} onChange={e=>setNewOptName(e.target.value)}
-                        onKeyDown={e=>e.key==="Enter" && handleAddOption()}
-                        placeholder="Nom (Rouge, XL…)"
+                        onKeyDown={e=>{ if (e.key==="Enter") { e.preventDefault(); handleAddOption(); } }}
+                        placeholder={isVipForm ? "Couleur (Or, Noir, Blanc…)" : "Nom (Rouge, XL…)"}
                         className="flex-1 min-w-[120px] px-3 py-2 bg-neutral-50 border border-black/[0.12] rounded-lg text-xs text-[#0a0a0a] placeholder-[#555] focus:border-[#D7A12B] focus:outline-none" />
                       {/* Photo option */}
                       <label className="w-9 h-9 rounded-lg bg-neutral-50 border border-black/[0.12] flex items-center justify-center cursor-pointer overflow-hidden hover:border-[#D7A12B] transition-colors flex-shrink-0" title="Photo (optionnel)">
@@ -748,7 +800,7 @@ export default function AdminProducts() {
                           : <ImageIcon size={13} className="text-neutral-400" />}
                         <input type="file" accept="image/*" className="hidden" onChange={e=>e.target.files[0]&&uploadOptImage(e.target.files[0])} />
                       </label>
-                      <button type="button" onClick={handleAddOption} disabled={!newOptName.trim()||!selTypeId}
+                      <button type="button" onClick={handleAddOption} disabled={!newOptName.trim()||(!isVipForm && !selTypeId)}
                         className="flex items-center gap-1 px-3 py-2 bg-[#D7A12B] text-[#0a0a0a] rounded-lg text-xs font-semibold disabled:opacity-40 hover:bg-[#E8B945] transition-colors flex-shrink-0">
                         <Plus size={12} /> Ajouter
                       </button>
@@ -785,11 +837,11 @@ export default function AdminProducts() {
                                     {opt.name}
                                     <button type="button"
                                       onClick={()=>{ setEditingOpt(opt); setEditOptName(opt.name); }}
-                                      className="text-neutral-400 hover:text-[#D7A12B] opacity-0 group-hover:opacity-100 transition-all">
+                                      className="text-neutral-400 hover:text-[#D7A12B] md:opacity-0 md:group-hover:opacity-100 transition-all">
                                       <Pencil size={9} />
                                     </button>
                                     <button type="button" onClick={()=>handleDeleteOption(opt.id, isPending)}
-                                      className="text-neutral-400 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all">
+                                      className="text-neutral-400 hover:text-red-400 md:opacity-0 md:group-hover:opacity-100 transition-all">
                                       <X size={10} />
                                     </button>
                                   </span>
