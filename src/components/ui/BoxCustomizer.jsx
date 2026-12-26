@@ -3,7 +3,10 @@
  * couleur / taille…, ajouter des articles en option.
  */
 
+import { useState } from "react";
 import { Check, Package, Plus } from "lucide-react";
+import ChoicePicker from "./ChoicePicker";
+import { thumbnail } from "../../utils/thumbnail";
 import {
   getReplacementChoices,
   getChosenReplacement,
@@ -13,6 +16,10 @@ import {
 
 const fmt = (n) => (Number(n) || 0).toLocaleString("fr-FR");
 
+/* Valeur de « garder l'article d'origine » dans le sélecteur */
+const ORIGINAL = "original";
+const ADDONS_SHOWN = 4;
+
 const titleClass = "text-[10px] uppercase tracking-[0.22em] text-[#8B6914] font-semibold mb-1.5";
 
 function Thumb({ src, className = "w-14 h-14" }) {
@@ -21,35 +28,11 @@ function Thumb({ src, className = "w-14 h-14" }) {
       className={`${className} flex-shrink-0 rounded-lg overflow-hidden bg-neutral-100 border border-black/[0.06] flex items-center justify-center`}
     >
       {src ? (
-        <img src={src} alt="" className="w-full h-full object-cover" />
+        <img src={thumbnail(src, 160)} alt="" className="w-full h-full object-cover" />
       ) : (
         <Package size={16} className="text-neutral-300" />
       )}
     </div>
-  );
-}
-
-function Choice({ selected, image, label, price, onClick }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onClick}
-      className={`flex items-center gap-2 rounded-lg border bg-white text-xs text-left transition-all ${
-        image ? "p-1 pr-3" : "px-3 py-2"
-      } ${
-        selected
-          ? "border-[#D7A12B] ring-1 ring-[#D7A12B]/40 text-[#8B6914] font-semibold"
-          : "border-black/[0.10] text-[#0a0a0a] hover:border-[#D7A12B]/40"
-      }`}
-    >
-      {image && <img src={image} alt="" className="w-12 h-12 rounded-md object-cover" />}
-      <span>
-        {label}
-        {price > 0 && <span className="block text-[10px] text-[#8B6914]">+{fmt(price)} FCFA</span>}
-      </span>
-      {selected && <Check size={11} className="text-[#D7A12B] flex-shrink-0" />}
-    </button>
   );
 }
 
@@ -58,34 +41,29 @@ function VariantRows({ item, selections, onChange }) {
   return getVariantGroups(item, selections).map((group) => {
     const current = getSelectedOption(item, group, selections);
     return (
-      <div key={group.type}>
-        <p className="text-[11px] text-neutral-500 mb-1.5">
-          {group.type} ·{" "}
-          <span className={current ? "text-[#0a0a0a]" : "text-[#8B6914] font-semibold"}>
-            {current ? current.name : "à choisir"}
-          </span>
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {group.options.map((option) => (
-            <Choice
-              key={option.id}
-              selected={current?.id === option.id}
-              image={option.image}
-              label={option.name}
-              price={Number(option.price)}
-              onClick={() =>
-                onChange((prev) => ({
-                  ...prev,
-                  variants: {
-                    ...prev.variants,
-                    [item.item_id]: { ...prev.variants[item.item_id], [group.type]: option.id },
-                  },
-                }))
-              }
-            />
-          ))}
-        </div>
-      </div>
+      <ChoicePicker
+        key={group.type}
+        label={
+          <>
+            {group.type} ·{" "}
+            <span className={current ? "text-[#0a0a0a]" : "text-[#8B6914] font-semibold"}>
+              {current ? current.name : "à choisir"}
+            </span>
+          </>
+        }
+        sheetTitle={`${group.type} · ${getChosenReplacement(item, selections)?.title || item.title}`}
+        options={group.options.map((o) => ({ key: o.id, label: o.name, image: o.image, price: Number(o.price) || 0 }))}
+        selectedKey={current?.id}
+        onSelect={(id) =>
+          onChange((prev) => ({
+            ...prev,
+            variants: {
+              ...prev.variants,
+              [item.item_id]: { ...prev.variants[item.item_id], [group.type]: id },
+            },
+          }))
+        }
+      />
     );
   });
 }
@@ -99,9 +77,14 @@ export function isItemConfigurable(item) {
 }
 
 export default function BoxCustomizer({ box, selections, onChange }) {
+  const [showAllAddons, setShowAllAddons] = useState(false);
   if (!box.is_customizable) return null;
   const items = (box.items || []).filter(isItemConfigurable);
   const addons = box.addons || [];
+  /* Longue liste d'ajouts : les premiers et ceux déjà ajoutés, le reste à la demande */
+  const shownAddons = showAllAddons
+    ? addons
+    : addons.filter((item, index) => index < ADDONS_SHOWN || selections.addons[item.item_id]);
 
   function replace(itemId, key) {
     onChange((prev) => {
@@ -140,27 +123,17 @@ export default function BoxCustomizer({ box, selections, onChange }) {
                   </div>
 
                   {replacements.length > 0 && (
-                    <div>
-                      <p className="text-[11px] text-neutral-500 mb-1.5">Remplacer par</p>
-                      <div className="flex flex-wrap gap-2">
-                        <Choice
-                          selected={!chosen}
-                          image={item.image}
-                          label={item.title}
-                          onClick={() => replace(item.item_id, null)}
-                        />
-                        {replacements.map((r) => (
-                          <Choice
-                            key={r.key}
-                            selected={chosen?.key === r.key}
-                            image={r.image}
-                            label={r.title}
-                            price={r.price}
-                            onClick={() => replace(item.item_id, r.key)}
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    <ChoicePicker
+                      label="Remplacer par"
+                      sheetTitle={`Remplacer « ${item.title} » par`}
+                      zeroLabel="Inclus"
+                      options={[
+                        { key: ORIGINAL, label: item.title, image: item.image, price: 0 },
+                        ...replacements.map((r) => ({ key: r.key, label: r.title, image: r.image, price: r.price })),
+                      ]}
+                      selectedKey={chosen?.key || ORIGINAL}
+                      onSelect={(key) => replace(item.item_id, key === ORIGINAL ? null : key)}
+                    />
                   )}
 
                   <VariantRows item={item} selections={selections} onChange={onChange} />
@@ -176,7 +149,7 @@ export default function BoxCustomizer({ box, selections, onChange }) {
           <h2 className={titleClass}>Ajoutez des articles</h2>
           <p className="text-xs text-neutral-500 mb-3">En option : leur prix s&apos;ajoute au box.</p>
           <div className="space-y-3">
-            {addons.map((item) => {
+            {shownAddons.map((item) => {
               const added = Boolean(selections.addons[item.item_id]);
               const price = (Number(item.addon_price) || 0) * (item.quantity || 1);
               return (
@@ -217,6 +190,15 @@ export default function BoxCustomizer({ box, selections, onChange }) {
               );
             })}
           </div>
+          {shownAddons.length < addons.length && (
+            <button
+              type="button"
+              onClick={() => setShowAllAddons(true)}
+              className="mt-3 w-full py-3 rounded-xl border border-dashed border-[#D7A12B]/60 text-xs font-semibold text-[#8B6914]"
+            >
+              Voir les {addons.length - shownAddons.length} autres articles
+            </button>
+          )}
         </div>
       )}
     </>
