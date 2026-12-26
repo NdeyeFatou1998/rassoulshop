@@ -22,6 +22,7 @@ import {
   getMissingChoices,
   getBoxExtras,
   describeBoxChoices,
+  buildBoxSelection,
 } from "../utils/boxOptions";
 
 const DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(`
@@ -159,6 +160,12 @@ export default function GiftBoxDetail() {
         _cartListPrice: finalPrice,
         _cartOwnPrice: null,
         _cartPersonalized: false,
+        /* Choix relus par le serveur, qui recalcule le prix de la box */
+        _boxSelection: {
+          ...buildBoxSelection(box, selections),
+          vip_product_id: !imposedVip && boxType === "vip" ? vipProductId : null,
+          vip_color_id: selectedColor?.id ?? null,
+        },
       },
       qty,
       personalizationText || null

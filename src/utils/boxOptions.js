@@ -88,6 +88,27 @@ export function getBoxExtras(box, selections) {
   return lines;
 }
 
+/**
+ * Choix effectifs envoyés avec la commande : le serveur recalcule le prix à partir d'eux
+ * (backend : utils/boxSelection.js). Les choix sans effet (article remplacé, option non
+ * ajoutée) sont retirés.
+ */
+export function buildBoxSelection(box, selections) {
+  const result = { replacements: {}, variants: {}, addons: {} };
+  if (!box?.is_customizable) return result;
+  for (const item of getDeliveredItems(box, selections)) {
+    const id = item.item_id;
+    if (item.is_addon) result.addons[id] = true;
+    const replacement = getChosenReplacement(item, selections);
+    if (replacement) result.replacements[id] = replacement.key;
+    for (const group of getVariantGroups(item, selections)) {
+      const option = getSelectedOption(item, group, selections);
+      if (option) result.variants[id] = { ...result.variants[id], [group.type]: option.id };
+    }
+  }
+  return result;
+}
+
 /** Récapitulatif joint à la commande (panier, admin, email, facture) */
 export function describeBoxChoices(box, selections) {
   if (!box?.is_customizable) return [];
