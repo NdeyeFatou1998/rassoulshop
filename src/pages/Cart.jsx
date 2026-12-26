@@ -134,6 +134,11 @@ export default function Cart() {
                       >
                         {item.product.title}
                       </Link>
+                      {item.product.isGiftBox && item.product.description && (
+                        <p className="text-[10px] text-neutral-500 mt-1 line-clamp-4">
+                          {item.product.description}
+                        </p>
+                      )}
                       {item.personalization && (
                         <p className="text-[10px] text-neutral-500 mt-1 line-clamp-2">
                           Personnalisation : « {item.personalization} »

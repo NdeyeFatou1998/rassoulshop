@@ -1,0 +1,115 @@
+/**
+ * Personnalisation d'un box cadeau par le client : choix par article (couleur, taille…),
+ * remplacement d'un article et articles ajoutés en option.
+ *
+ * `selections` : {
+ *   replacements: { [item_id]: clé du remplaçant },
+ *   variants:     { [item_id]: { [type]: id de l'option } },
+ *   addons:       { [item_id]: true },
+ * }
+ */
+
+/** Remplaçants d'un article : produits du catalogue puis articles saisis par l'admin */
+export function getReplacementChoices(item) {
+  if (!item?.is_replaceable) return [];
+  const catalogue = (item.replacements || []).map((r) => ({
+    key: `p-${r.product_id}`,
+    title: r.title,
+    image: r.image,
+    price: 0,
+  }));
+  const free = (item.alternatives || []).map((a) => ({
+    key: `a-${a.id}`,
+    title: a.name,
+    image: a.image,
+    price: Number(a.price) || 0,
+  }));
+  return [...catalogue, ...free];
+}
+
+export function getChosenReplacement(item, selections) {
+  const key = selections.replacements[item.item_id];
+  if (!key) return null;
+  return getReplacementChoices(item).find((c) => c.key === key) || null;
+}
+
+/** Un article remplacé perd ses choix : ils décrivent l'article d'origine */
+export function getVariantGroups(item, selections) {
+  if (getChosenReplacement(item, selections)) return [];
+  return (item?.variants || []).filter((g) => g.options?.length);
+}
+
+/** Option retenue ; une seule option possible = retenue d'office */
+export function getSelectedOption(item, group, selections) {
+  if (group.options.length === 1) return group.options[0];
+  const id = selections.variants[item.item_id]?.[group.type];
+  return group.options.find((o) => o.id === id) || null;
+}
+
+/** Articles effectivement livrés : ceux de la box + les options ajoutées */
+export function getDeliveredItems(box, selections) {
+  if (!box) return [];
+  const addons = box.is_customizable
+    ? (box.addons || []).filter((a) => selections.addons[a.item_id])
+    : [];
+  return [...(box.items || []), ...addons];
+}
+
+/** Choix encore à faire, ex. « Dialabe : Taille » */
+export function getMissingChoices(box, selections) {
+  if (!box?.is_customizable) return [];
+  return getDeliveredItems(box, selections).flatMap((item) =>
+    getVariantGroups(item, selections)
+      .filter((group) => !getSelectedOption(item, group, selections))
+      .map((group) => `${item.title} : ${group.type}`)
+  );
+}
+
+/** Suppléments (options payantes, remplaçants et articles ajoutés), hors remise */
+export function getBoxExtras(box, selections) {
+  if (!box?.is_customizable) return [];
+  const lines = [];
+  for (const item of getDeliveredItems(box, selections)) {
+    if (item.is_addon) {
+      lines.push({
+        label: item.title,
+        price: (Number(item.addon_price) || 0) * (item.quantity || 1),
+      });
+    }
+    const replacement = getChosenReplacement(item, selections);
+    if (replacement?.price) lines.push({ label: replacement.title, price: replacement.price });
+    for (const group of getVariantGroups(item, selections)) {
+      const option = getSelectedOption(item, group, selections);
+      if (option?.price) {
+        lines.push({ label: `${item.title} · ${option.name}`, price: Number(option.price) });
+      }
+    }
+  }
+  return lines;
+}
+
+/** Récapitulatif joint à la commande (panier, admin, email, facture) */
+export function describeBoxChoices(box, selections) {
+  if (!box?.is_customizable) return [];
+  const parts = [];
+  for (const item of getDeliveredItems(box, selections)) {
+    const replacement = getChosenReplacement(item, selections);
+    const chosen = getVariantGroups(item, selections)
+      .map((group) => {
+        const option = getSelectedOption(item, group, selections);
+        return option ? `${group.type} ${option.name}` : null;
+      })
+      .filter(Boolean)
+      .join(", ");
+    const quantity = item.quantity > 1 ? ` x${item.quantity}` : "";
+
+    if (item.is_addon) {
+      parts.push(`Ajouté : ${item.title}${quantity}${chosen ? ` (${chosen})` : ""}`);
+    } else if (replacement) {
+      parts.push(`${item.title} → ${replacement.title}`);
+    } else if (chosen) {
+      parts.push(`${item.title} : ${chosen}`);
+    }
+  }
+  return parts;
+}

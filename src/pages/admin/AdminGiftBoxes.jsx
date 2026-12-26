@@ -4,15 +4,80 @@
  * CRUD complet des boxes cadeaux avec :
  * - Liste des boxes avec leurs articles
  * - Modal de création/édition avec sélection des articles (checkboxes)
- * - Box personnalisable : l'admin coche les articles remplaçables
- *   et pour chaque article remplaçable, choisit les produits de remplacement
+ * - Box personnalisable : pour chaque article, choix proposés (couleur, taille…)
+ *   et remplaçants ; articles en option que le client peut ajouter
  * - Upload d'image pour la box
  */
 
 import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
-import { Plus, Trash2, Gift, Package, Check, ArrowRight } from "lucide-react";
+import { Trash2, Gift, Package, Check, ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
 import { isVipProduct } from "../../constants/categories";
+import BoxItemChoices, { ChoiceAdder, VariantEditor, newChoiceId } from "../../components/admin/BoxItemChoices";
+
+/** Article renvoyé par l'API → état du formulaire */
+function itemFromApi(item) {
+  const isCustom = Boolean(item.is_custom) || !item.product_id;
+  return {
+    key: `id-${item.item_id}`,
+    item_id: item.item_id,
+    is_custom: isCustom,
+    ...(isCustom
+      ? {
+          custom_name: item.custom_name || item.title || "",
+          custom_image: item.custom_image || item.image || "",
+        }
+      : { product_id: item.product_id }),
+    quantity: item.quantity || 1,
+    is_addon: Boolean(item.is_addon),
+    addon_price: item.addon_price || 0,
+    is_replaceable: Boolean(item.is_replaceable),
+    is_personalizable: Boolean(item.is_personalizable),
+    replacements: (item.replacements || []).map((r) => r.product_id),
+    alternatives: item.alternatives || [],
+    variants: item.variants || [],
+  };
+}
+
+/** Nouvel article ajouté dans le formulaire */
+function newItem(fields) {
+  return {
+    key: newChoiceId(),
+    quantity: 1,
+    is_addon: false,
+    addon_price: 0,
+    is_replaceable: false,
+    is_personalizable: false,
+    replacements: [],
+    alternatives: [],
+    variants: [],
+    ...fields,
+  };
+}
+
+function serializeItemPayload(item) {
+  return {
+    ...(item.is_custom
+      ? { custom_name: item.custom_name, custom_image: item.custom_image || null }
+      : { product_id: item.product_id }),
+    quantity: item.quantity || 1,
+    is_addon: Boolean(item.is_addon),
+    addon_price: Number(item.addon_price) || 0,
+    is_replaceable: Boolean(item.is_replaceable),
+    is_personalizable: Boolean(item.is_personalizable),
+    replacements: item.replacements,
+    alternatives: item.alternatives,
+    variants: item.variants,
+  };
+}
+
+/** « 3 choix · remplaçable » */
+function choicesSummary(item) {
+  const count = item.variants.reduce((sum, g) => sum + g.options.length, 0);
+  return [count ? `${count} choix` : null, item.is_replaceable ? "remplaçable" : null]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export default function AdminGiftBoxes() {
   const token = localStorage.getItem("rassoul_admin_token");
@@ -24,6 +89,9 @@ export default function AdminGiftBoxes() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [customDraft, setCustomDraft] = useState({ name: "", image: "", uploading: false });
+  const [variantTypes, setVariantTypes] = useState([]);
+  /* Article dont le panneau de réglages est ouvert */
+  const [openKey, setOpenKey] = useState(null);
 
   /* État du formulaire box avec personnalisation */
   const emptyForm = {
@@ -31,9 +99,9 @@ export default function AdminGiftBoxes() {
     is_customizable: false,
     // Boîte VIP imposée (id produit catégorie « boites-vip ») — "" = au choix du client
     vip_product_id: "",
-    // Articles catalogue : { product_id, quantity, is_replaceable, replacements }
-    // Articles hors catalogue : { is_custom, temp_id?, item_id?, custom_name, custom_image, quantity }
-    selectedItems: []
+    // Voir newItem() : articles inclus (selectedItems) et articles en option (addons)
+    selectedItems: [],
+    addons: []
   };
   const [form, setForm] = useState(emptyForm);
 
@@ -65,7 +133,19 @@ export default function AdminGiftBoxes() {
     }
   }
 
-  useEffect(() => { loadGiftBoxes(); loadProducts(); }, []);
+  async function loadVariantTypes() {
+    try {
+      const res = await fetch("/api/variant-types", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json();
+      setVariantTypes(data.variant_types || []);
+    } catch (err) {
+      console.error("Erreur chargement types de variantes:", err);
+    }
+  }
+
+  useEffect(() => { loadGiftBoxes(); loadProducts(); loadVariantTypes(); }, []);
 
   /* Boîtes VIP disponibles (produits de la catégorie « Boîtes VIP ») */
   const vipProducts = useMemo(() => products.filter((p) => isVipProduct(p)), [products]);
@@ -73,7 +153,8 @@ export default function AdminGiftBoxes() {
   /** Ouvrir modal pour créer une box */
   function handleNew() {
     setEditingBox(null);
-    setForm({ ...emptyForm, selectedItems: [] });
+    setForm({ ...emptyForm });
+    setOpenKey(null);
     setCustomDraft({ name: "", image: "", uploading: false });
     setError("");
     setShowModal(true);
@@ -90,30 +171,10 @@ export default function AdminGiftBoxes() {
       active: box.active,
       is_customizable: box.is_customizable || false,
       vip_product_id: box.vip_product_id ? String(box.vip_product_id) : "",
-      selectedItems: (box.items || []).map((item) => {
-        const isCustom = Boolean(item.is_custom) || !item.product_id;
-        if (isCustom) {
-          return {
-            item_id: item.item_id,
-            is_custom: true,
-            custom_name: item.custom_name || item.title || "",
-            custom_image: item.custom_image || item.image || "",
-            quantity: item.quantity || 1,
-            is_replaceable: false,
-            is_personalizable: Boolean(item.is_personalizable),
-            replacements: [],
-          };
-        }
-        return {
-          item_id: item.item_id,
-          product_id: item.product_id,
-          quantity: item.quantity || 1,
-          is_replaceable: item.is_replaceable || false,
-          is_personalizable: Boolean(item.is_personalizable),
-          replacements: (item.replacements || []).map((r) => r.product_id),
-        };
-      }),
+      selectedItems: (box.items || []).map(itemFromApi),
+      addons: (box.addons || []).map(itemFromApi),
     });
+    setOpenKey(null);
     setCustomDraft({ name: "", image: "", uploading: false });
     setError("");
     setShowModal(true);
@@ -123,88 +184,45 @@ export default function AdminGiftBoxes() {
   function closeModal() {
     setShowModal(false);
     setEditingBox(null);
-    setForm({ ...emptyForm, selectedItems: [] });
+    setForm({ ...emptyForm });
     setCustomDraft({ name: "", image: "", uploading: false });
     setError("");
   }
 
-  /** Toggle un produit dans la sélection */
+  /** Modifier un article inclus ou en option */
+  function updateItem(key, patch) {
+    const apply = (list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i));
+    setForm((prev) => ({ ...prev, selectedItems: apply(prev.selectedItems), addons: apply(prev.addons) }));
+  }
+
+  function removeItem(key) {
+    const apply = (list) => list.filter((i) => i.key !== key);
+    setForm((prev) => ({ ...prev, selectedItems: apply(prev.selectedItems), addons: apply(prev.addons) }));
+  }
+
+  /** Cocher / décocher un produit du catalogue dans la composition */
   function toggleProduct(productId) {
-    const exists = form.selectedItems.find(i => i.product_id === productId);
+    const exists = form.selectedItems.find((i) => i.product_id === productId);
     if (exists) {
-      setForm({
-        ...form,
-        selectedItems: form.selectedItems.filter(i => i.product_id !== productId)
-      });
-    } else {
-      setForm({
-        ...form,
-        selectedItems: [...form.selectedItems, {
-          product_id: productId, quantity: 1, is_replaceable: false, replacements: [],
-          is_personalizable: Boolean(products.find((p) => p.id === productId)?.is_personalizable),
-        }]
-      });
+      removeItem(exists.key);
+      return;
     }
-  }
-
-  /** Changer la quantité d'un article sélectionné */
-  function updateQuantity(productId, quantity) {
-    setForm({
-      ...form,
-      selectedItems: form.selectedItems.map(i =>
-        i.product_id === productId ? { ...i, quantity: Math.max(1, quantity) } : i
-      )
-    });
-  }
-
-  /** Toggle is_replaceable sur un article */
-  function toggleReplaceable(productId) {
-    setForm({
-      ...form,
-      selectedItems: form.selectedItems.map(i =>
-        i.product_id === productId
-          ? { ...i, is_replaceable: !i.is_replaceable, replacements: !i.is_replaceable ? [] : i.replacements }
-          : i
-      )
-    });
-  }
-
-  /** Toggle « personnalisable » : le client pourra écrire sa personnalisation pour cet article */
-  function togglePersonalizable(key) {
+    const product = products.find((p) => p.id === productId);
     setForm((prev) => ({
       ...prev,
-      selectedItems: prev.selectedItems.map((i) =>
-        itemKey(i) === key ? { ...i, is_personalizable: !i.is_personalizable } : i
-      ),
+      selectedItems: [
+        ...prev.selectedItems,
+        newItem({ product_id: productId, is_personalizable: Boolean(product?.is_personalizable) }),
+      ],
     }));
   }
 
-  /** Toggle un produit de remplacement pour un article remplaçable */
-  function toggleReplacement(productId, replacementProductId) {
-    setForm({
-      ...form,
-      selectedItems: form.selectedItems.map(i => {
-        if (i.product_id !== productId) return i;
-        const has = i.replacements.includes(replacementProductId);
-        return {
-          ...i,
-          replacements: has
-            ? i.replacements.filter(id => id !== replacementProductId)
-            : [...i.replacements, replacementProductId]
-        };
-      })
-    });
-  }
-
-  /** Vérifier si un produit est sélectionné */
   function isSelected(productId) {
-    return form.selectedItems.some((i) => !i.is_custom && i.product_id === productId);
+    return form.selectedItems.some((i) => i.product_id === productId);
   }
 
-  function itemKey(item) {
-    if (item.item_id) return `id-${item.item_id}`;
-    if (item.is_custom) return item.temp_id || `custom-${item.custom_name}`;
-    return `p-${item.product_id}`;
+  function isAddon(productId) {
+    return form.addons.some((i) => i.product_id === productId);
   }
 
   function addCustomItem() {
@@ -213,40 +231,19 @@ export default function AdminGiftBoxes() {
       setError("Indiquez le nom de l'article hors catalogue");
       return;
     }
-    setForm({
-      ...form,
+    setForm((prev) => ({
+      ...prev,
       selectedItems: [
-        ...form.selectedItems,
-        {
-          is_custom: true,
-          temp_id: `temp-${Date.now()}`,
-          custom_name: name,
-          custom_image: customDraft.image || "",
-          quantity: 1,
-          is_replaceable: false,
-          is_personalizable: false,
-          replacements: [],
-        },
+        ...prev.selectedItems,
+        newItem({ is_custom: true, custom_name: name, custom_image: customDraft.image || "" }),
       ],
-    });
+    }));
     setCustomDraft({ name: "", image: "", uploading: false });
     setError("");
   }
 
-  function removeCustomItem(key) {
-    setForm({
-      ...form,
-      selectedItems: form.selectedItems.filter((i) => itemKey(i) !== key),
-    });
-  }
-
-  function updateCustomQuantity(key, quantity) {
-    setForm({
-      ...form,
-      selectedItems: form.selectedItems.map((i) =>
-        itemKey(i) === key ? { ...i, quantity: Math.max(1, quantity) } : i
-      ),
-    });
+  function addAddon(fields) {
+    setForm((prev) => ({ ...prev, addons: [...prev.addons, newItem({ ...fields, is_addon: true })] }));
   }
 
   async function handleCustomImageUpload(e) {
@@ -275,120 +272,74 @@ export default function AdminGiftBoxes() {
     }
   }
 
-  function serializeItemPayload(selItem) {
-    if (selItem.is_custom) {
-      return {
-        custom_name: selItem.custom_name,
-        custom_image: selItem.custom_image || null,
-        quantity: selItem.quantity || 1,
-        is_personalizable: Boolean(selItem.is_personalizable),
-      };
-    }
-    return {
-      product_id: selItem.product_id,
-      quantity: selItem.quantity,
-      is_replaceable: selItem.is_replaceable,
-      is_personalizable: Boolean(selItem.is_personalizable),
-      replacements: selItem.replacements,
-    };
+  async function apiSend(url, method, body) {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("rassoul_admin_token")}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.message || "Erreur lors de l'enregistrement");
+    return data;
   }
 
   /** Sauvegarder la box (créer ou modifier) */
   async function handleSave(e) {
     e.preventDefault();
     setError("");
+
+    /* Choix saisi mais pas encore ajouté : ne pas le perdre en silence */
+    const pending = [...e.currentTarget.querySelectorAll("[data-pending-choice]")].find((input) =>
+      input.value.trim()
+    );
+    if (pending) {
+      setError(`Cliquez sur « Ajouter » pour garder « ${pending.value.trim()} », ou effacez le champ.`);
+      pending.focus();
+      return;
+    }
+
     setSaving(true);
+    const payload = {
+      name: form.name,
+      description: form.description || null,
+      price: parseInt(form.price, 10) || 0,
+      image: form.image || null,
+      active: form.active,
+      is_customizable: form.is_customizable,
+      vip_product_id: form.vip_product_id ? Number(form.vip_product_id) : null,
+    };
+    const allItems = [...form.selectedItems, ...form.addons];
 
     try {
-      const token = localStorage.getItem("rassoul_admin_token");
-
       if (editingBox) {
-        const payload = {
-          name: form.name,
-          description: form.description || null,
-          price: parseInt(form.price, 10) || 0,
-          image: form.image || null,
-          active: form.active,
-          is_customizable: form.is_customizable,
-          vip_product_id: form.vip_product_id ? Number(form.vip_product_id) : null,
-        };
+        const base = `/api/gift-boxes/${editingBox.id}`;
+        await apiSend(base, "PUT", payload);
 
-        const res = await fetch(`/api/gift-boxes/${editingBox.id}`, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-        });
-
-        const data = await res.json();
-        if (!data.success) {
-          setError(data.message || "Erreur lors de la modification");
-          return;
-        }
-
-        const existingItems = editingBox.items || [];
-        const keepIds = new Set(
-          form.selectedItems.filter((i) => i.item_id).map((i) => i.item_id)
-        );
-
-        for (const item of existingItems) {
+        /* Retraits d'abord : un produit peut passer des articles inclus aux options */
+        const keepIds = new Set(allItems.map((i) => i.item_id).filter(Boolean));
+        for (const item of [...(editingBox.items || []), ...(editingBox.addons || [])]) {
           if (!keepIds.has(item.item_id)) {
-            await fetch(`/api/gift-boxes/${editingBox.id}/items/${item.item_id}`, {
-              method: "DELETE",
-              headers: { Authorization: `Bearer ${token}` },
-            });
+            await apiSend(`${base}/items/${item.item_id}`, "DELETE");
           }
         }
 
-        for (const selItem of form.selectedItems) {
-          if (selItem.item_id) {
-            await fetch(`/api/gift-boxes/${editingBox.id}/items/${selItem.item_id}`, {
-              method: "PUT",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify(serializeItemPayload(selItem)),
-            });
+        for (const item of allItems) {
+          if (item.item_id) {
+            await apiSend(`${base}/items/${item.item_id}`, "PUT", serializeItemPayload(item));
           } else {
-            await fetch(`/api/gift-boxes/${editingBox.id}/items`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify(serializeItemPayload(selItem)),
-            });
+            const data = await apiSend(`${base}/items`, "POST", serializeItemPayload(item));
+            /* Mémorisé pour ne pas le recréer si l'enregistrement est relancé */
+            updateItem(item.key, { item_id: data.item.id });
           }
         }
       } else {
-        const payload = {
-          name: form.name,
-          description: form.description || null,
-          price: parseInt(form.price, 10) || 0,
-          image: form.image || null,
-          active: form.active,
-          is_customizable: form.is_customizable,
-          vip_product_id: form.vip_product_id ? Number(form.vip_product_id) : null,
-          items: form.selectedItems.map(serializeItemPayload),
-        };
-
-        const res = await fetch("/api/gift-boxes", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
+        await apiSend("/api/gift-boxes", "POST", {
+          ...payload,
+          items: allItems.map(serializeItemPayload),
         });
-
-        const data = await res.json();
-        if (!data.success) {
-          setError(data.message || "Erreur lors de la création");
-          return;
-        }
       }
 
       closeModal();
@@ -450,8 +401,131 @@ export default function AdminGiftBoxes() {
     return sum + (product ? product.price * item.quantity : 0);
   }, 0);
 
-  /** Produits actifs (pas déjà sélectionnés) disponibles pour remplacement */
+  /** Produits actifs disponibles (composition, remplacement, options) */
   const activeProducts = products.filter(p => p.active);
+
+  /** Même article déjà réglé dans un autre box, pour recopier ses choix */
+  function findSimilar(title) {
+    const wanted = title.trim().toLowerCase();
+    for (const box of giftBoxes) {
+      if (box.id === editingBox?.id) continue;
+      const item = [...(box.items || []), ...(box.addons || [])].find(
+        (i) =>
+          String(i.title || "").trim().toLowerCase() === wanted &&
+          (i.variants?.length || i.is_replaceable)
+      );
+      if (item) return { boxName: box.name, item };
+    }
+    return null;
+  }
+
+  /** Carte d'un article (inclus ou en option) avec ses réglages */
+  function renderItem(item) {
+    const product = item.is_custom ? null : products.find((p) => p.id === item.product_id);
+    const title = item.is_custom ? item.custom_name : product?.title || `Produit #${item.product_id}`;
+    const image = item.is_custom ? item.custom_image : product?.image;
+    const open = openKey === item.key;
+    const summary = choicesSummary(item);
+    const stepClass = "w-7 h-7 bg-neutral-100 text-neutral-700 rounded text-sm hover:bg-neutral-200";
+
+    return (
+      <div key={item.key} className="px-3 py-3 rounded-lg border bg-[#D7A12B]/[0.07] border-[#D7A12B]/30">
+        <div className="flex items-center gap-3">
+          {image ? (
+            <img src={image} alt="" className="w-10 h-10 rounded object-cover" />
+          ) : (
+            <div className="w-10 h-10 rounded admin-thumb flex items-center justify-center">
+              <Package size={14} className="text-neutral-400" />
+            </div>
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-[#0a0a0a] truncate">{title}</p>
+            <p className="text-[10px] text-neutral-500">
+              {item.is_custom ? "Hors catalogue" : "Catalogue"}
+              {summary && ` · ${summary}`}
+            </p>
+          </div>
+          <button type="button" onClick={() => removeItem(item.key)}
+            className="p-1.5 text-red-400 hover:text-red-300 flex-shrink-0" title="Retirer" aria-label={`Retirer ${title}`}>
+            <Trash2 size={14} />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap mt-2">
+          <div className="flex items-center gap-1">
+            <button type="button" aria-label="Diminuer la quantité" className={stepClass}
+              onClick={() => updateItem(item.key, { quantity: Math.max(1, item.quantity - 1) })}>-</button>
+            <span className="text-sm text-[#0a0a0a] w-6 text-center">{item.quantity}</span>
+            <button type="button" aria-label="Augmenter la quantité" className={stepClass}
+              onClick={() => updateItem(item.key, { quantity: item.quantity + 1 })}>+</button>
+          </div>
+
+          {item.is_addon && (
+            <label className="flex items-center gap-1 text-[11px] text-neutral-500">
+              Prix
+              <input
+                type="number"
+                min="0"
+                value={item.addon_price}
+                onChange={(e) => updateItem(item.key, { addon_price: e.target.value })}
+                className="w-24 px-2 py-1 bg-white border border-black/[0.12] rounded text-xs text-[#0a0a0a]"
+              />
+              F
+            </label>
+          )}
+
+          <button
+            type="button"
+            onClick={() => updateItem(item.key, { is_personalizable: !item.is_personalizable })}
+            aria-pressed={item.is_personalizable}
+            className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold ${
+              item.is_personalizable
+                ? "bg-[#D7A12B] text-[#0a0a0a]"
+                : "bg-neutral-100 text-neutral-400 hover:bg-neutral-200"
+            }`}
+            title="Le client pourra écrire sa personnalisation pour cet article (prénom, date, message…)"
+          >
+            ✎ Texte
+          </button>
+
+          {form.is_customizable && (
+            <button
+              type="button"
+              onClick={() => setOpenKey(open ? null : item.key)}
+              aria-expanded={open}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold bg-[#0a0a0a] text-[#D7A12B]"
+            >
+              <SlidersHorizontal size={11} />
+              {item.is_addon ? "Choix" : "Choix & remplacement"}
+              {open ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+            </button>
+          )}
+
+        </div>
+
+        {open && form.is_customizable && (
+          item.is_addon ? (
+            <div className="mt-3 pt-3 border-t border-black/[0.08]">
+              <VariantEditor
+                groups={item.variants}
+                variantTypes={variantTypes}
+                onChange={(variants) => updateItem(item.key, { variants })}
+              />
+            </div>
+          ) : (
+            <BoxItemChoices
+              item={item}
+              product={product}
+              similar={findSimilar(title)}
+              variantTypes={variantTypes}
+              products={activeProducts}
+              onChange={(patch) => updateItem(item.key, patch)}
+            />
+          )
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -515,7 +589,7 @@ export default function AdminGiftBoxes() {
                     <h3 className="font-semibold text-[#0a0a0a] text-lg">{box.name}</h3>
                     {box.is_customizable && (
                       <span className="text-[10px] uppercase tracking-wider bg-[#D7A12B]/20 text-[#D7A12B] px-2 py-0.5 rounded">
-                        Remplaçable
+                        Personnalisable
                       </span>
                     )}
                     {box.vip_product && (
@@ -561,10 +635,16 @@ export default function AdminGiftBoxes() {
                           )}
                           {item.quantity > 1 && <span className="text-[#D7A12B]">x{item.quantity}</span>}
                           {item.is_replaceable && <span className="ml-1">↔</span>}
-                          {item.is_personalizable && <span className="ml-1" title="Personnalisable">✎</span>}
+                          {item.is_personalizable && <span className="ml-1" title="Texte personnalisable">✎</span>}
+                          {item.variants?.length > 0 && <span className="ml-1" title="Choix proposés">⚙</span>}
                         </span>
                       ))}
                     </div>
+                  )}
+                  {box.addons?.length > 0 && (
+                    <p className="mt-2 text-xs text-neutral-500">
+                      En option : {box.addons.map((a) => a.title).join(", ")}
+                    </p>
                   )}
                   {(!box.items || box.items.length === 0) && (
                     <p className="mt-2 text-xs text-neutral-400">Aucun article dans cette box</p>
@@ -681,6 +761,32 @@ export default function AdminGiftBoxes() {
                 )}
               </div>
 
+              {/* Box personnalisable + Statut en ligne */}
+              <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr] gap-4">
+                <div>
+                  <label className="admin-label">Personnalisable par le client</label>
+                  <select
+                    value={form.is_customizable ? "true" : "false"}
+                    onChange={(e) => setForm({ ...form, is_customizable: e.target.value === "true" })}
+                    className="admin-input"
+                  >
+                    <option value="false">Non</option>
+                    <option value="true">Oui — choix, remplacements et articles en plus</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="admin-label">Statut</label>
+                  <select
+                    value={form.active ? "true" : "false"}
+                    onChange={(e) => setForm({ ...form, active: e.target.value === "true" })}
+                    className="admin-input"
+                  >
+                    <option value="true">Actif</option>
+                    <option value="false">Inactif</option>
+                  </select>
+                </div>
+              </div>
+
               {/* ---- Sélection des articles ---- */}
               <div className="border border-black/[0.08] rounded-xl p-4 bg-neutral-50/50">
                 <div className="flex items-center justify-between mb-3">
@@ -704,74 +810,15 @@ export default function AdminGiftBoxes() {
                   </div>
                 )}
 
-                {/* Articles hors catalogue déjà ajoutés */}
-                {form.selectedItems.filter((i) => i.is_custom).length > 0 && (
+                {/* Composition : un article par carte */}
+                {form.selectedItems.length > 0 && (
                   <div className="mb-3 space-y-2">
-                    <p className="text-[10px] uppercase tracking-wider text-neutral-400">
-                      Articles hors catalogue
-                    </p>
-                    {form.selectedItems.filter((i) => i.is_custom).map((item) => {
-                      const key = itemKey(item);
-                      return (
-                        <div
-                          key={key}
-                          className="flex items-center gap-3 px-4 py-3 rounded-lg border bg-[#D7A12B]/10 border-[#D7A12B]/40"
-                        >
-                          {item.custom_image ? (
-                            <img
-                              src={item.custom_image}
-                              alt={item.custom_name}
-                              className="w-10 h-10 rounded object-cover"
-                            />
-                          ) : (
-                            <div className="w-10 h-10 rounded admin-thumb flex items-center justify-center">
-                              <Package size={14} className="text-neutral-400" />
-                            </div>
-                          )}
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm text-[#0a0a0a] truncate">{item.custom_name}</p>
-                            <p className="text-[10px] text-neutral-500">Hors catalogue</p>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => updateCustomQuantity(key, (item.quantity || 1) - 1)}
-                              className="w-7 h-7 bg-neutral-100 text-neutral-700 rounded text-sm hover:bg-neutral-200"
-                            >
-                              -
-                            </button>
-                            <span className="text-sm text-[#0a0a0a] w-6 text-center">{item.quantity || 1}</span>
-                            <button
-                              type="button"
-                              onClick={() => updateCustomQuantity(key, (item.quantity || 1) + 1)}
-                              className="w-7 h-7 bg-neutral-100 text-neutral-700 rounded text-sm hover:bg-neutral-200"
-                            >
-                              +
-                            </button>
-                          </div>
-                          <button
-                                  type="button"
-                                  onClick={() => togglePersonalizable(key)}
-                                  className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold transition-colors ${
-                                    item?.is_personalizable
-                                      ? "bg-[#D7A12B] text-[#0a0a0a]"
-                                      : "bg-neutral-100 text-neutral-400 hover:bg-neutral-200"
-                                  }`}
-                                  title="Le client pourra écrire sa personnalisation pour cet article (prénom, date, message…)"
-                                >
-                                  ✎ Personnalisable
-                                </button>
-                          <button
-                            type="button"
-                            onClick={() => removeCustomItem(key)}
-                            className="p-1.5 text-red-400 hover:text-red-300"
-                            title="Retirer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      );
-                    })}
+                    {form.is_customizable && (
+                      <p className="text-[11px] text-neutral-500">
+                        Ouvrez « Choix &amp; remplacement » sur un article pour définir ce que le client peut changer.
+                      </p>
+                    )}
+                    {form.selectedItems.map(renderItem)}
                   </div>
                 )}
 
@@ -832,133 +879,84 @@ export default function AdminGiftBoxes() {
                   <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                     {activeProducts.map((product) => {
                       const selected = isSelected(product.id);
-                      const selItem = form.selectedItems.find(i => i.product_id === product.id);
+                      const taken = isAddon(product.id);
                       return (
-                        <div key={product.id}>
-                          {/* Ligne produit principal */}
-                          <div
-                            onClick={() => toggleProduct(product.id)}
-                            className={`flex items-center gap-3 px-4 py-3 rounded-lg border cursor-pointer transition-colors ${
-                              selected
-                                ? "bg-[#D7A12B]/10 border-[#D7A12B]/40"
-                                : "bg-neutral-50 border-black/[0.12] hover:border-black/[0.18]"
-                            }`}
-                          >
-                            {/* Checkbox custom */}
-                            <div className={`w-5 h-5 rounded border flex items-center justify-center flex-shrink-0 ${
-                              selected ? "bg-[#D7A12B] border-[#D7A12B]" : "border-black/[0.15] bg-white"
-                            }`}>
-                              {selected && <Check size={14} className="text-[#0a0a0a]" />}
-                            </div>
-
-                            {/* Image produit */}
-                            {product.image ? (
-                              <img src={product.image} alt={product.title} className="w-10 h-10 rounded object-cover" />
-                            ) : (
-                              <div className="w-10 h-10 rounded admin-thumb flex items-center justify-center">
-                                <Package size={14} className="text-neutral-400" />
-                              </div>
-                            )}
-
-                            {/* Infos produit */}
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm text-[#0a0a0a] truncate">{product.title}</p>
-                              <p className="text-xs text-neutral-500">{fmtPrice(product.price)}</p>
-                            </div>
-
-                            {/* Quantité + Remplaçable (si sélectionné) */}
-                            {selected && (
-                              <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-                                {/* Quantité */}
-                                <div className="flex items-center gap-1">
-                                  <button type="button" onClick={() => updateQuantity(product.id, (selItem?.quantity || 1) - 1)}
-                                    className="w-7 h-7 bg-neutral-100 text-neutral-700 rounded text-sm hover:bg-neutral-200">-</button>
-                                  <span className="text-sm text-[#0a0a0a] w-6 text-center">{selItem?.quantity || 1}</span>
-                                  <button type="button" onClick={() => updateQuantity(product.id, (selItem?.quantity || 1) + 1)}
-                                    className="w-7 h-7 bg-neutral-100 text-neutral-700 rounded text-sm hover:bg-neutral-200">+</button>
-                                </div>
-
-                                {/* Personnalisable : le client écrit sa personnalisation */}
-                                <button
-                                  type="button"
-                                  onClick={() => togglePersonalizable(itemKey(selItem))}
-                                  className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold transition-colors ${
-                                    selItem?.is_personalizable
-                                      ? "bg-[#D7A12B] text-[#0a0a0a]"
-                                      : "bg-neutral-100 text-neutral-400 hover:bg-neutral-200"
-                                  }`}
-                                  title="Le client pourra écrire sa personnalisation pour cet article (prénom, date, message…)"
-                                >
-                                  ✎ Personnalisable
-                                </button>
-
-                                {/* Checkbox remplaçable (visible si box personnalisable) */}
-                                {form.is_customizable && (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleReplaceable(product.id)}
-                                    className={`px-2 py-1 rounded text-[10px] uppercase tracking-wider font-semibold transition-colors ${
-                                      selItem?.is_replaceable
-                                        ? "bg-[#D7A12B] text-[#0a0a0a]"
-                                        : "bg-neutral-100 text-neutral-400 hover:bg-neutral-200"
-                                    }`}
-                                    title="Cet article peut être remplacé par le client"
-                                  >
-                                    ↔ Remplaçable
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* ---- Sous-section : produits de remplacement ---- */}
-                          {selected && selItem?.is_replaceable && form.is_customizable && (
-                            <div className="ml-8 mt-1 mb-2 border-l-2 border-[#D7A12B]/30 pl-3">
-                              <p className="text-[10px] uppercase tracking-wider text-[#D7A12B]/60 mb-2">
-                                <ArrowRight size={10} className="inline mr-1" />
-                                Produits pouvant remplacer "{product.title}"
-                              </p>
-                              <div className="space-y-1 max-h-40 overflow-y-auto">
-                                {activeProducts
-                                  .filter(p => p.id !== product.id)
-                                  .map((rp) => {
-                                    const isReplacement = selItem.replacements.includes(rp.id);
-                                    return (
-                                      <div
-                                        key={rp.id}
-                                        onClick={() => toggleReplacement(product.id, rp.id)}
-                                        className={`flex items-center gap-2 px-3 py-2 rounded border cursor-pointer transition-colors text-xs ${
-                                          isReplacement
-                                            ? "bg-[#D7A12B]/10 border-[#D7A12B]/30"
-                                            : "bg-neutral-50 border-black/[0.12] hover:border-black/[0.18]"
-                                        }`}
-                                      >
-                                        <div className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${
-                                          isReplacement ? "bg-[#D7A12B] border-[#D7A12B]" : "border-black/[0.15] bg-white"
-                                        }`}>
-                                          {isReplacement && <Check size={10} className="text-[#0a0a0a]" />}
-                                        </div>
-                                        {rp.image ? (
-                                          <img src={rp.image} alt={rp.title} className="w-7 h-7 rounded object-cover" />
-                                        ) : (
-                                          <div className="w-7 h-7 rounded admin-thumb flex items-center justify-center">
-                                            <Package size={10} className="text-neutral-400" />
-                                          </div>
-                                        )}
-                                        <span className="text-[#0a0a0a] truncate flex-1">{rp.title}</span>
-                                        <span className="text-neutral-500">{fmtPrice(rp.price)}</span>
-                                      </div>
-                                    );
-                                  })}
-                              </div>
-                            </div>
+                        <button
+                          type="button"
+                          key={product.id}
+                          onClick={() => toggleProduct(product.id)}
+                          disabled={taken}
+                          aria-pressed={selected}
+                          className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg border text-left transition-colors disabled:opacity-40 ${
+                            selected
+                              ? "bg-[#D7A12B]/10 border-[#D7A12B]/40"
+                              : "bg-neutral-50 border-black/[0.12] hover:border-black/[0.18]"
+                          }`}
+                        >
+                          <span className={`w-5 h-5 rounded border flex items-center justify-center flex-shrink-0 ${
+                            selected ? "bg-[#D7A12B] border-[#D7A12B]" : "border-black/[0.15] bg-white"
+                          }`}>
+                            {selected && <Check size={14} className="text-[#0a0a0a]" />}
+                          </span>
+                          {product.image ? (
+                            <img src={product.image} alt="" className="w-9 h-9 rounded object-cover" />
+                          ) : (
+                            <span className="w-9 h-9 rounded admin-thumb flex items-center justify-center">
+                              <Package size={14} className="text-neutral-400" />
+                            </span>
                           )}
-                        </div>
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-sm text-[#0a0a0a] truncate">{product.title}</span>
+                            <span className="block text-xs text-neutral-500">
+                              {fmtPrice(product.price)}{taken && " · en option"}
+                            </span>
+                          </span>
+                        </button>
                       );
                     })}
                   </div>
                 )}
               </div>
+
+              {/* ---- Articles en option ---- */}
+              {form.is_customizable && (
+                <div className="border border-black/[0.08] rounded-xl p-4 bg-neutral-50/50 space-y-3">
+                  <div>
+                    <label className="admin-label mb-0">Articles que le client peut ajouter</label>
+                    <p className="text-[11px] text-neutral-500 mt-1">
+                      Non compris dans le box : leur prix s&apos;ajoute si le client les choisit.
+                    </p>
+                  </div>
+                  {form.addons.map(renderItem)}
+                  <ChoiceAdder
+                    placeholder="Nom de l'article en option"
+                    priceLabel="Prix"
+                    onAdd={(c) =>
+                      addAddon({ is_custom: true, custom_name: c.name, custom_image: c.image || "", addon_price: c.price })
+                    }
+                  />
+                  {activeProducts.length > 0 && (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const product = products.find((p) => String(p.id) === e.target.value);
+                        if (product) addAddon({ product_id: product.id, addon_price: product.price });
+                      }}
+                      aria-label="Ajouter un produit du catalogue en option"
+                      className="admin-input"
+                    >
+                      <option value="">Ou ajouter un produit du catalogue…</option>
+                      {activeProducts
+                        .filter((p) => !isSelected(p.id) && !isAddon(p.id))
+                        .map((p) => (
+                          <option key={p.id} value={String(p.id)}>
+                            {p.title} — {fmtPrice(p.price)}
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                </div>
+              )}
 
               {/* Emballage : boîte VIP imposée ou choix du client */}
               <div>
@@ -986,32 +984,6 @@ export default function AdminGiftBoxes() {
                     Aucune boîte VIP : créez-les dans Produits, catégorie « Boîtes VIP ».
                   </p>
                 ) : null}
-              </div>
-
-              {/* Box personnalisable + Statut en ligne */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="admin-label">Articles remplaçables</label>
-                  <select
-                    value={form.is_customizable ? "true" : "false"}
-                    onChange={(e) => setForm({ ...form, is_customizable: e.target.value === "true" })}
-                    className="admin-input"
-                  >
-                    <option value="false">Non</option>
-                    <option value="true">Oui — le client peut remplacer des articles</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="admin-label">Statut</label>
-                  <select
-                    value={form.active ? "true" : "false"}
-                    onChange={(e) => setForm({ ...form, active: e.target.value === "true" })}
-                    className="admin-input"
-                  >
-                    <option value="true">Actif</option>
-                    <option value="false">Inactif</option>
-                  </select>
-                </div>
               </div>
 
               <div className="flex gap-3 pt-4">

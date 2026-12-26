@@ -504,6 +504,11 @@ export default function Checkout() {
                           {formatVariantsLabel(variants)}
                         </p>
                       )}
+                      {product.isGiftBox && product.description && (
+                        <p className="text-[10px] text-neutral-500 mt-0.5 line-clamp-4">
+                          {product.description}
+                        </p>
+                      )}
                       {personalization && (
                         <p className="text-[10px] text-[#D7A12B] mt-0.5 line-clamp-2">
                           Personnalisation : « {personalization} »

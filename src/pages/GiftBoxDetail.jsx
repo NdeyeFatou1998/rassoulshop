@@ -2,10 +2,10 @@
  * GiftBoxDetail — /gift-boxes/:id (design premium blanc/noir/or)
  */
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, RefreshCw, PenLine } from "lucide-react";
+import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, RefreshCw, PenLine, SlidersHorizontal } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import PageHeader from "../components/ui/PageHeader";
@@ -13,6 +13,16 @@ import { BOITES_VIP_SLUG } from "../constants/categories";
 import { usePromotions } from "../context/PromotionsContext";
 import { getGiftBoxPricing } from "../utils/pricing";
 import { getColorOptions } from "../utils/variants";
+import BoxCustomizer, { boxItemAnchor, isItemConfigurable } from "../components/ui/BoxCustomizer";
+import {
+  getDeliveredItems,
+  getChosenReplacement,
+  getVariantGroups,
+  getSelectedOption,
+  getMissingChoices,
+  getBoxExtras,
+  describeBoxChoices,
+} from "../utils/boxOptions";
 
 const DEFAULT_IMG = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
@@ -40,15 +50,11 @@ export default function GiftBoxDetail() {
   const [loading, setLoading] = useState(true);
   const [justAdded, setJustAdded] = useState(false);
 
-  const [openItem, setOpenItem] = useState(null);
-  const [connectorLeft, setConnectorLeft] = useState("50%");
-  const cardRefs = useRef({});
-  const gridRef = useRef(null);
-
   const [boxType, setBoxType] = useState("simple");
   const [vipProductId, setVipProductId] = useState(null);
   const [vipColorId, setVipColorId] = useState(null);
-  const [replacements, setReplacements] = useState({});
+  /* Remplacements, couleurs / tailles et articles ajoutés (voir utils/boxOptions) */
+  const [selections, setSelections] = useState({ replacements: {}, variants: {}, addons: {} });
   const [qty, setQty] = useState(1);
   /* Personnalisation écrite par le client, par article personnalisable : { [item_id]: texte } */
   const [personalizations, setPersonalizations] = useState({});
@@ -58,6 +64,8 @@ export default function GiftBoxDetail() {
   useEffect(() => {
     async function load() {
       setLoading(true);
+      setSelections({ replacements: {}, variants: {}, addons: {} });
+      setPersonalizations({});
       try {
         const res = await fetch(`/api/gift-boxes/${id}`);
         const data = await res.json();
@@ -98,6 +106,7 @@ export default function GiftBoxDetail() {
   function calcPrice() {
     if (!box) return 0;
     let total = parseFloat(box.price) || 0;
+    total += getBoxExtras(box, selections).reduce((sum, line) => sum + line.price, 0);
     if (imposedVip) return total;
     if (boxType === "vip" && vipProductId) {
       const vipProduct = getSelectedVipProduct();
@@ -110,7 +119,9 @@ export default function GiftBoxDetail() {
 
   /* Articles personnalisables encore présents (un article remplacé n'est plus personnalisé) */
   function getPersonalizableItems() {
-    return (box?.items || []).filter((item) => item.is_personalizable && !replacements[item.item_id]);
+    return getDeliveredItems(box, selections).filter(
+      (item) => item.is_personalizable && !getChosenReplacement(item, selections)
+    );
   }
 
   /* « Tapis : Awa & Moussa | Montre : 12.05.2024 » */
@@ -125,7 +136,7 @@ export default function GiftBoxDetail() {
   }
 
   function handleAdd() {
-    if (!box || colorMissing) return;
+    if (!box || colorMissing || getMissingChoices(box, selections).length) return;
     const finalPrice = calcPrice();
     const personalizationText = buildPersonalizationText();
     let desc = imposedVip
@@ -134,14 +145,7 @@ export default function GiftBoxDetail() {
         ? `Boîte VIP: ${boxProducts.find((p) => p.id === vipProductId)?.title}`
         : "Boîte simple (offerte)";
     if (selectedColor) desc += ` (couleur : ${selectedColor.name})`;
-    if (box.items) {
-      for (const item of box.items) {
-        if (item.is_replaceable && replacements[item.item_id]) {
-          const rp = item.replacements?.find((r) => r.product_id === replacements[item.item_id]);
-          if (rp) desc += ` | ${item.title} → ${rp.title}`;
-        }
-      }
-    }
+    for (const part of describeBoxChoices(box, selections)) desc += ` | ${part}`;
     addToCart(
       {
         id: `giftbox-${box.id}-${Date.now()}`,
@@ -191,6 +195,8 @@ export default function GiftBoxDetail() {
   const selectedVip = getSelectedVipProduct();
   const vipExtraPrice = selectedVip ? parseFloat(selectedVip.price) || 0 : 0;
   const personalizableItems = getPersonalizableItems();
+  const missingChoices = getMissingChoices(box, selections);
+  const extraLines = getBoxExtras(box, selections);
 
   const colorPicker = vipColors.length > 0 && (
     <div className="mt-3">
@@ -297,12 +303,14 @@ export default function GiftBoxDetail() {
                 <h2 className="text-[10px] uppercase tracking-[0.22em] text-[#8B6914] font-semibold mb-3">
                   Ce coffret contient
                 </h2>
-                <div ref={gridRef} className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
                   {box.items.map((item, i) => {
-                    const isOpen = openItem === item.item_id;
-                    const chosenId = replacements[item.item_id];
-                    const chosenRp = item.replacements?.find((r) => r.product_id === chosenId);
-                    const displayImg = chosenRp?.image || item.image || DEFAULT_IMG;
+                    const configurable = box.is_customizable && isItemConfigurable(item);
+                    const chosenRp = getChosenReplacement(item, selections);
+                    const optionImg = getVariantGroups(item, selections)
+                      .map((g) => getSelectedOption(item, g, selections)?.image)
+                      .find(Boolean);
+                    const displayImg = chosenRp?.image || optionImg || item.image || DEFAULT_IMG;
                     const displayName = chosenRp?.title || item.title;
 
                     return (
@@ -313,28 +321,14 @@ export default function GiftBoxDetail() {
                         transition={{ duration: 0.3, delay: i * 0.04 }}
                       >
                         <div
-                          ref={(el) => {
-                            cardRefs.current[item.item_id] = el;
-                          }}
                           onClick={() => {
-                            if (!item.is_replaceable) return;
-                            const nextOpen = isOpen ? null : item.item_id;
-                            setOpenItem(nextOpen);
-                            if (nextOpen && cardRefs.current[item.item_id] && gridRef.current) {
-                              const cardRect = cardRefs.current[item.item_id].getBoundingClientRect();
-                              const gridRect = gridRef.current.getBoundingClientRect();
-                              const center = cardRect.left + cardRect.width / 2 - gridRect.left;
-                              setConnectorLeft(`${center}px`);
-                            }
+                            if (!configurable) return;
+                            document
+                              .getElementById(boxItemAnchor(item.item_id))
+                              ?.scrollIntoView({ behavior: "smooth", block: "center" });
                           }}
-                          className={`relative flex flex-col rounded-lg overflow-hidden border transition-all duration-250 bg-white ${
-                            item.is_replaceable
-                              ? "cursor-pointer hover:border-[#D7A12B]/40"
-                              : "cursor-default"
-                          } ${
-                            isOpen
-                              ? "border-[#D7A12B]/50 shadow-[0_4px_20px_rgba(215,161,43,0.12)]"
-                              : "border-black/[0.08]"
+                          className={`relative flex flex-col rounded-lg overflow-hidden border border-black/[0.08] transition-all bg-white ${
+                            configurable ? "cursor-pointer hover:border-[#D7A12B]/40" : "cursor-default"
                           }`}
                         >
                           <div className="relative aspect-square overflow-hidden bg-neutral-100">
@@ -346,9 +340,10 @@ export default function GiftBoxDetail() {
                                 e.currentTarget.src = DEFAULT_IMG;
                               }}
                             />
-                            {item.is_replaceable && (
+                            {configurable && (
                               <span className="absolute top-1 left-1 flex items-center gap-0.5 text-[6px] uppercase font-bold bg-[#D7A12B] text-[#0a0a0a] px-1.5 py-[2px] rounded-full leading-none">
-                                <RefreshCw size={6} /> Remp.
+                                {item.is_replaceable ? <RefreshCw size={6} /> : <SlidersHorizontal size={6} />}
+                                {item.is_replaceable ? "Remp." : "Choix"}
                               </span>
                             )}
                             {item.is_personalizable && !chosenRp && (
@@ -377,133 +372,10 @@ export default function GiftBoxDetail() {
                     );
                   })}
                 </div>
-
-                <AnimatePresence>
-                  {openItem !== null &&
-                    (() => {
-                      const item = box.items.find((it) => it.item_id === openItem);
-                      if (!item) return null;
-                      const chosenId = replacements[openItem];
-
-                      return (
-                        <motion.div
-                          key={openItem}
-                          initial={{ opacity: 0, y: -6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -6 }}
-                          transition={{ duration: 0.2 }}
-                          className="mt-0 relative"
-                        >
-                          <div
-                            className="absolute -top-2 h-2 w-px bg-[#D7A12B]/50"
-                            style={{ left: connectorLeft }}
-                          />
-                          <div
-                            className="absolute -top-1.5 w-3 h-3 rotate-45 bg-neutral-50 border-t border-l border-[#D7A12B]/30"
-                            style={{ left: `calc(${connectorLeft} - 6px)` }}
-                          />
-
-                          <div className="rounded-xl border border-[#D7A12B]/25 bg-neutral-50 p-3 mt-1">
-                            <p className="text-[9px] uppercase tracking-wider text-[#8B6914] font-semibold mb-3">
-                              Remplacer · <span className="text-neutral-600 normal-case">{item.title}</span>
-                            </p>
-                            <div className="flex gap-2 overflow-x-auto pb-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReplacements((prev) => {
-                                    const r = { ...prev };
-                                    delete r[item.item_id];
-                                    return r;
-                                  });
-                                  setOpenItem(null);
-                                }}
-                                className={`flex-shrink-0 flex flex-col rounded-lg overflow-hidden border transition-all w-[72px] bg-white ${
-                                  !chosenId
-                                    ? "border-[#D7A12B]/45 bg-[#D7A12B]/08"
-                                    : "border-black/[0.08] hover:border-[#D7A12B]/30"
-                                }`}
-                              >
-                                <div className="relative aspect-square bg-neutral-100">
-                                  {item.image ? (
-                                    <img
-                                      src={item.image}
-                                      alt={item.title}
-                                      className="w-full h-full object-cover"
-                                    />
-                                  ) : (
-                                    <div className="w-full h-full flex items-center justify-center">
-                                      <Package size={12} className="text-neutral-300" />
-                                    </div>
-                                  )}
-                                  {!chosenId && (
-                                    <div className="absolute inset-0 flex items-end justify-end p-1">
-                                      <Check size={9} className="text-[#D7A12B]" />
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="p-1 text-center">
-                                  <p className="text-[7px] text-neutral-700 line-clamp-2 leading-tight">
-                                    {item.title}
-                                  </p>
-                                  <p className="text-[6px] text-neutral-400 mt-0.5">{fmt(item.price)} F</p>
-                                </div>
-                              </button>
-
-                              {item.replacements?.map((rp) => {
-                                const sel = chosenId === rp.product_id;
-                                return (
-                                  <button
-                                    key={rp.product_id}
-                                    type="button"
-                                    onClick={() => {
-                                      setReplacements((prev) => ({
-                                        ...prev,
-                                        [item.item_id]: rp.product_id,
-                                      }));
-                                      setOpenItem(null);
-                                    }}
-                                    className={`flex-shrink-0 flex flex-col rounded-lg overflow-hidden border transition-all w-[72px] bg-white ${
-                                      sel
-                                        ? "border-[#D7A12B]/45 bg-[#D7A12B]/08"
-                                        : "border-black/[0.08] hover:border-[#D7A12B]/30"
-                                    }`}
-                                  >
-                                    <div className="relative aspect-square bg-neutral-100">
-                                      {rp.image ? (
-                                        <img
-                                          src={rp.image}
-                                          alt={rp.title}
-                                          className="w-full h-full object-cover"
-                                        />
-                                      ) : (
-                                        <div className="w-full h-full flex items-center justify-center">
-                                          <Package size={12} className="text-neutral-300" />
-                                        </div>
-                                      )}
-                                      {sel && (
-                                        <div className="absolute inset-0 flex items-end justify-end p-1">
-                                          <Check size={9} className="text-[#D7A12B]" />
-                                        </div>
-                                      )}
-                                    </div>
-                                    <div className="p-1 text-center">
-                                      <p className="text-[7px] text-neutral-700 line-clamp-2 leading-tight">
-                                        {rp.title}
-                                      </p>
-                                      <p className="text-[6px] text-[#D7A12B] mt-0.5">{fmt(rp.price)} F</p>
-                                    </div>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </motion.div>
-                      );
-                    })()}
-                </AnimatePresence>
               </div>
             )}
+
+            <BoxCustomizer box={box} selections={selections} onChange={setSelections} />
 
             {/* Personnalisation des articles */}
             {personalizableItems.length > 0 && (
@@ -738,19 +610,27 @@ export default function GiftBoxDetail() {
 
             {/* Total + panier */}
             <div className="pt-4 border-t border-black/[0.06]">
-              {!imposedVip && boxType === "vip" && vipExtraPrice > 0 && (
+              {(extraLines.length > 0 || (!imposedVip && boxType === "vip" && vipExtraPrice > 0)) && (
                 <div className="mb-3 p-3 rounded-lg bg-neutral-50 border border-black/[0.06] text-xs space-y-1">
                   <div className="flex justify-between text-neutral-500">
                     <span>Coffret</span>
                     <span>{fmt(parseFloat(box.price) || 0)} FCFA</span>
                   </div>
-                  <div className="flex justify-between text-neutral-500">
-                    <span>
-                      Boîte VIP · {selectedVip?.title}
-                      {selectedColor && ` · ${selectedColor.name}`}
-                    </span>
-                    <span>+ {fmt(vipExtraPrice)} FCFA</span>
-                  </div>
+                  {extraLines.map((line, i) => (
+                    <div key={i} className="flex justify-between gap-3 text-neutral-500">
+                      <span>{line.label}</span>
+                      <span className="whitespace-nowrap">+ {fmt(line.price)} FCFA</span>
+                    </div>
+                  ))}
+                  {!imposedVip && boxType === "vip" && vipExtraPrice > 0 && (
+                    <div className="flex justify-between text-neutral-500">
+                      <span>
+                        Boîte VIP · {selectedVip?.title}
+                        {selectedColor && ` · ${selectedColor.name}`}
+                      </span>
+                      <span>+ {fmt(vipExtraPrice)} FCFA</span>
+                    </div>
+                  )}
                 </div>
               )}
               <div className="flex items-baseline justify-between mb-4">
@@ -771,6 +651,12 @@ export default function GiftBoxDetail() {
               {colorMissing && (
                 <p className="mb-3 text-xs text-[#8B6914]">
                   Choisissez la couleur de votre boîte VIP pour l&apos;ajouter au panier.
+                </p>
+              )}
+
+              {missingChoices.length > 0 && (
+                <p className="mb-3 text-xs text-[#8B6914]">
+                  Pour ajouter au panier, choisissez : {missingChoices.join(" · ")}
                 </p>
               )}
 
@@ -801,7 +687,7 @@ export default function GiftBoxDetail() {
                 <button
                   type="button"
                   onClick={handleAdd}
-                  disabled={colorMissing || (!imposedVip && boxType === "vip" && !vipProductId && boxProducts.length > 0)}
+                  disabled={colorMissing || missingChoices.length > 0 || (!imposedVip && boxType === "vip" && !vipProductId && boxProducts.length > 0)}
                   className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold uppercase tracking-wider transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed ${
                     justAdded
                       ? "bg-emerald-500 text-white"
