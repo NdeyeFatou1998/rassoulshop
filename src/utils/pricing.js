@@ -78,6 +78,11 @@ export function computePromoPrice({ listPrice, ownPrice = null, personalized = f
   };
 }
 
+/** Date de fin de promo passée (aligné backend orderPriceCheck) ; sans date, la promo ne se termine pas */
+function isPromoExpired(product) {
+  return Boolean(product?.promo_ends_at) && new Date(product.promo_ends_at).getTime() <= Date.now();
+}
+
 /**
  * Prix d'un produit (carte, fiche, recherche)
  * @param {object} options.personalized - le client demande la personnalisation
@@ -94,7 +99,7 @@ export function getProductPriceInputs(product, { personalized = false, variantsE
   const extra = Number(variantsExtra) || 0;
   const listPrice = (usePersoPrice ? persoPrice : Number(product?.price) || 0) + extra;
   const ownPrice =
-    !usePersoPrice && product?.promo_active && product?.promo_price
+    !usePersoPrice && product?.promo_active && product?.promo_price && !isPromoExpired(product)
       ? Number(product.promo_price) + extra
       : null;
   return { listPrice, ownPrice, personalized: isPersonalized };
@@ -122,7 +127,8 @@ export function getCartLinePricing(item, promotions) {
     return computePromoPrice(
       {
         listPrice: product._cartListPrice,
-        ownPrice: product._cartOwnPrice,
+        /* La promo a pu se terminer depuis l'ajout au panier */
+        ownPrice: isPromoExpired(product) ? null : product._cartOwnPrice,
         personalized: Boolean(product._cartPersonalized),
       },
       promotions
