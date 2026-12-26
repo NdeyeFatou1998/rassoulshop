@@ -23,6 +23,11 @@ import DeliveryLocationPicker from "../components/ui/DeliveryLocationPicker";
 
 const PAYMENT_REF_KEY = "rassoul_payment_order_ref";
 
+/* Lien privé /checkout?om_test=<clé> : essaie le nouveau paiement Orange Money avant de l'ouvrir à tous */
+function getOrangeTestKey() {
+  return new URLSearchParams(window.location.search).get("om_test") || undefined;
+}
+
 const inputCls =
   "w-full px-4 py-3 premium-input rounded-xl text-sm text-[#0a0a0a] placeholder-neutral-400 focus:border-[#D7A12B]/60 focus:outline-none transition-colors";
 const labelCls =
@@ -171,6 +176,7 @@ export default function Checkout() {
           items,
           total: grandTotal,
           payment_method: paymentMethod,
+          om_test_key: getOrangeTestKey(),
         }),
       });
       const data = await res.json();
