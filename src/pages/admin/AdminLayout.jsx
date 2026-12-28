@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 const NAV_ITEMS = [
-  { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard, fullAdminOnly: true },
   { label: "Finance", path: "/admin/finance", icon: Wallet, fullAdminOnly: true },
   { label: "Bannière", path: "/admin/banner", icon: PanelTop },
   { label: "Produits", path: "/admin/products", icon: Package },

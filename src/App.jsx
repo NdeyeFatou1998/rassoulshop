@@ -25,7 +25,7 @@ import { useLayoutEffect } from "react";
 import { scrollToTopNow } from "./utils/scroll";
 import { CartProvider } from "./context/CartContext";
 import { PromotionsProvider } from "./context/PromotionsContext";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import MobileTabBar from "./components/layout/MobileTabBar";
@@ -60,6 +60,16 @@ import AdminPromotions from "./pages/admin/AdminPromotions";
 import AdminDelivery from "./pages/admin/AdminDelivery";
 import AdminPointage from "./pages/admin/AdminPointage";
 import AdminFinance from "./pages/admin/AdminFinance";
+
+/**
+ * AdminOnly - Dashboard et Finance : administrateurs seulement.
+ * Les autres comptes sont renvoyés vers leur page de travail.
+ */
+function AdminOnly({ children }) {
+  const { user } = useAuth();
+  if (user?.role === "admin") return children;
+  return <Navigate to={user?.role === "sub_admin" ? "/admin/pointage" : "/admin/orders"} replace />;
+}
 
 /**
  * ScrollToTop - Remet le scroll en haut à chaque navigation
@@ -146,14 +156,14 @@ export default function App() {
               <Route path="/admin/login" element={<AdminLogin />} />
               <Route path="/admin" element={<AdminLayout />}>
                 <Route index element={<Navigate to="/admin/dashboard" replace />} />
-                <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="dashboard" element={<AdminOnly><AdminDashboard /></AdminOnly>} />
                 <Route path="products" element={<AdminProducts />} />
                 <Route path="lookbook" element={<AdminLookbook />} />
                 <Route path="banner" element={<AdminBanner />} />
                 <Route path="about" element={<AdminAbout />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="pointage" element={<AdminPointage />} />
-                <Route path="finance" element={<AdminFinance />} />
+                <Route path="finance" element={<AdminOnly><AdminFinance /></AdminOnly>} />
                 <Route path="transfers" element={<Navigate to="/admin/finance?tab=envois" replace />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="suivi" element={<AdminSuivi />} />

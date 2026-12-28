@@ -12,7 +12,6 @@ import {
   AlertTriangle, CheckCircle2, Clock, LineChart, Package, PackageX, Receipt,
   RotateCcw, ShoppingBag, ShoppingCart, Truck, Users, Wallet, XCircle, ThumbsUp,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
 import { fetchDashboardStats } from "../../services/adminApi";
 import { ClientsChart, MethodBreakdown, SalesChart } from "../../components/dashboard/FinanceBlocks";
 import {
@@ -32,7 +31,6 @@ const STATUS_TILES = [
 ];
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
   const [period, setPeriod] = useState(currentMonthPeriod);
   const [shop, setShop] = useState(null);
   const { data, loading, error, retry } = useSalesStats(period);
@@ -46,7 +44,7 @@ export default function AdminDashboard() {
   const { currentMonth: month, allTime, period: stats, monthly, filters } = data;
   const previous = month.previousSamePeriod;
   const selectMonth = (key) => setPeriod(monthPeriod(key));
-  const financeLink = user?.role === "admin" && (
+  const financeLink = (
     <Link to="/admin/finance" className="text-xs font-bold text-[#8B6914]">
       Voir toute la finance →
     </Link>
