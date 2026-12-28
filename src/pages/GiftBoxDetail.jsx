@@ -5,7 +5,7 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, RefreshCw, PenLine, SlidersHorizontal } from "lucide-react";
+import { Gift, Package, Crown, ShoppingCart, ArrowLeft, Check, PenLine } from "lucide-react";
 import { useCart } from "../context/CartContext";
 import MobilePaymentMethods from "../components/ui/MobilePaymentMethods";
 import PageHeader from "../components/ui/PageHeader";
@@ -13,12 +13,10 @@ import { BOITES_VIP_SLUG } from "../constants/categories";
 import { usePromotions } from "../context/PromotionsContext";
 import { getGiftBoxPricing } from "../utils/pricing";
 import { getColorOptions } from "../utils/variants";
-import BoxCustomizer, { boxItemAnchor, isItemConfigurable } from "../components/ui/BoxCustomizer";
+import BoxCustomizer from "../components/ui/BoxCustomizer";
 import {
   getDeliveredItems,
   getChosenReplacement,
-  getVariantGroups,
-  getSelectedOption,
   getMissingChoices,
   getBoxExtras,
   describeBoxChoices,
@@ -317,75 +315,19 @@ export default function GiftBoxDetail() {
                 <h2 className="text-[10px] uppercase tracking-[0.22em] text-[#8B6914] font-semibold mb-3">
                   Ce coffret contient
                 </h2>
-                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
-                  {box.items.map((item, i) => {
-                    const configurable = box.is_customizable && isItemConfigurable(item);
-                    const chosenRp = getChosenReplacement(item, selections);
-                    const optionImg = getVariantGroups(item, selections)
-                      .map((g) => getSelectedOption(item, g, selections)?.image)
-                      .find(Boolean);
-                    const displayImg = optionImg || chosenRp?.image || item.image || DEFAULT_IMG;
-                    const displayName = chosenRp?.title || item.title;
-
-                    return (
-                      <motion.div
-                        key={item.item_id}
-                        initial={{ opacity: 0, scale: 0.94 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.3, delay: i * 0.04 }}
-                      >
-                        <div
-                          onClick={() => {
-                            if (!configurable) return;
-                            document
-                              .getElementById(boxItemAnchor(item.item_id))
-                              ?.scrollIntoView({ behavior: "smooth", block: "center" });
-                          }}
-                          className={`relative flex flex-col rounded-lg overflow-hidden border border-black/[0.08] transition-all bg-white ${
-                            configurable ? "cursor-pointer hover:border-[#D7A12B]/40" : "cursor-default"
-                          }`}
-                        >
-                          <div className="relative aspect-square overflow-hidden bg-neutral-100">
-                            <img
-                              src={displayImg}
-                              alt={displayName}
-                              className="w-full h-full object-cover"
-                              onError={(e) => {
-                                e.currentTarget.src = DEFAULT_IMG;
-                              }}
-                            />
-                            {configurable && (
-                              <span className="absolute top-1 left-1 flex items-center gap-0.5 text-[6px] uppercase font-bold bg-[#D7A12B] text-[#0a0a0a] px-1.5 py-[2px] rounded-full leading-none">
-                                {item.is_replaceable ? <RefreshCw size={6} /> : <SlidersHorizontal size={6} />}
-                                {item.is_replaceable ? "Remp." : "Choix"}
-                              </span>
-                            )}
-                            {item.is_personalizable && !chosenRp && (
-                              <span className="absolute bottom-1 left-1 flex items-center gap-0.5 text-[6px] uppercase font-bold bg-[#0a0a0a] text-[#D7A12B] px-1.5 py-[2px] rounded-full leading-none">
-                                <PenLine size={6} /> Perso.
-                              </span>
-                            )}
-                            {item.quantity > 1 && (
-                              <span className="absolute top-1 right-1 text-[7px] font-bold text-[#8B6914] bg-[#D7A12B]/15 px-1.5 py-[2px] rounded-full leading-none">
-                                ×{item.quantity}
-                              </span>
-                            )}
-                            {chosenRp && (
-                              <span className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-emerald-500 flex items-center justify-center">
-                                <Check size={8} className="text-white" />
-                              </span>
-                            )}
-                          </div>
-                          <div className="px-1.5 py-1.5">
-                            <p className="text-[9px] text-[#0a0a0a] leading-snug line-clamp-2 font-medium">
-                              {displayName}
-                            </p>
-                          </div>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
+                <ul className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-[#0a0a0a]">
+                  {box.items.map((item, i) => (
+                    <li key={item.item_id} className="flex items-center gap-2.5 min-w-0">
+                      <span>
+                        {(getChosenReplacement(item, selections)?.title || item.title).trim()}
+                        {item.quantity > 1 && <span className="text-neutral-500"> ×{item.quantity}</span>}
+                      </span>
+                      {i < box.items.length - 1 && (
+                        <span aria-hidden="true" className="w-2 h-2 flex-shrink-0 rounded-full bg-[#0a0a0a]" />
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
 
