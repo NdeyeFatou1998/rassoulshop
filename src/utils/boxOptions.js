@@ -70,10 +70,18 @@ export function getMissingChoices(box, selections) {
   );
 }
 
-/** Suppléments (options payantes, remplaçants et articles ajoutés), hors remise */
+/** Le client demande un texte sur le box, et l'admin l'a activé pour ce box */
+export function wantsBoxText(box, selections) {
+  return Boolean(box?.allow_text && selections.boxText);
+}
+
+/** Suppléments (texte, options payantes, remplaçants et articles ajoutés), hors remise */
 export function getBoxExtras(box, selections) {
-  if (!box?.is_customizable) return [];
   const lines = [];
+  if (wantsBoxText(box, selections) && Number(box.text_price) > 0) {
+    lines.push({ label: "Texte sur le box", price: Number(box.text_price) });
+  }
+  if (!box?.is_customizable) return lines;
   for (const item of getDeliveredItems(box, selections)) {
     if (item.is_addon) {
       lines.push({
@@ -103,6 +111,7 @@ export function getBoxExtras(box, selections) {
  */
 export function buildBoxSelection(box, selections) {
   const result = { replacements: {}, variants: {}, addons: {} };
+  if (wantsBoxText(box, selections)) result.box_text = true;
   if (!box?.is_customizable) return result;
   for (const item of getDeliveredItems(box, selections)) {
     const id = item.item_id;
@@ -119,8 +128,8 @@ export function buildBoxSelection(box, selections) {
 
 /** Récapitulatif joint à la commande (panier, admin, email, facture) */
 export function describeBoxChoices(box, selections) {
-  if (!box?.is_customizable) return [];
-  const parts = [];
+  const parts = wantsBoxText(box, selections) ? ["Texte sur le box"] : [];
+  if (!box?.is_customizable) return parts;
   for (const item of getDeliveredItems(box, selections)) {
     const replacement = getChosenReplacement(item, selections);
     const chosen = getVariantGroups(item, selections)

@@ -22,6 +22,7 @@ import {
   getMissingChoices,
   getBoxExtras,
   describeBoxChoices,
+  wantsBoxText,
   buildBoxSelection,
 } from "../utils/boxOptions";
 
@@ -59,6 +60,8 @@ export default function GiftBoxDetail() {
   const [qty, setQty] = useState(1);
   /* Personnalisation écrite par le client, par article personnalisable : { [item_id]: texte } */
   const [personalizations, setPersonalizations] = useState({});
+  /* Texte sur le box entier (case à cocher : selections.boxText) */
+  const [boxText, setBoxText] = useState("");
 
   const PERSO_MAX_LENGTH = 150;
 
@@ -67,6 +70,7 @@ export default function GiftBoxDetail() {
       setLoading(true);
       setSelections({ replacements: {}, variants: {}, addons: {} });
       setPersonalizations({});
+      setBoxText("");
       try {
         const res = await fetch(`/api/gift-boxes/${id}`);
         const data = await res.json();
@@ -127,13 +131,16 @@ export default function GiftBoxDetail() {
 
   /* « Tapis : Awa & Moussa | Montre : 12.05.2024 » */
   function buildPersonalizationText() {
-    return getPersonalizableItems()
+    const whole = wantsBoxText(box, selections)
+      ? [`Box : ${boxText.trim() || "Personnalisation demandée"}`]
+      : [];
+    const perItem = getPersonalizableItems()
       .map((item) => {
         const text = String(personalizations[item.item_id] || "").trim();
         return text ? `${item.title} : ${text}` : null;
       })
-      .filter(Boolean)
-      .join(" | ");
+      .filter(Boolean);
+    return [...whole, ...perItem].join(" | ");
   }
 
   function handleAdd() {
@@ -384,16 +391,58 @@ export default function GiftBoxDetail() {
 
             <BoxCustomizer box={box} selections={selections} onChange={setSelections} />
 
-            {/* Personnalisation des articles */}
-            {personalizableItems.length > 0 && (
+            {/* Personnalisation : texte sur le box, puis articles personnalisables */}
+            {(box.allow_text || personalizableItems.length > 0) && (
               <div>
                 <h2 className="text-[10px] uppercase tracking-[0.22em] text-[#8B6914] font-semibold mb-1.5 flex items-center gap-1.5">
                   <PenLine size={12} className="text-[#D7A12B]" /> Personnalisation
                 </h2>
-                <p className="text-xs text-neutral-500 mb-3 leading-relaxed">
-                  Écrivez ce que vous souhaitez faire inscrire sur chaque article (prénom, date, message…).
-                  Laissez vide pour ne pas personnaliser.
-                </p>
+
+                {box.allow_text && (
+                  <div className="space-y-3 mb-4">
+                    <label className="flex items-center gap-3 py-1 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selections.boxText)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSelections((prev) => ({ ...prev, boxText: checked }));
+                          if (!checked) setBoxText("");
+                        }}
+                        className="w-4 h-4 flex-shrink-0 accent-[#D7A12B]"
+                      />
+                      <span className="text-sm font-medium text-[#0a0a0a]">
+                        Je souhaite personnaliser ce box
+                        {Number(box.text_price) > 0 && (
+                          <span className="text-[#8B6914]"> (+{fmt(Number(box.text_price))} FCFA)</span>
+                        )}
+                      </span>
+                    </label>
+                    {selections.boxText && (
+                      <div>
+                        <textarea
+                          rows={3}
+                          maxLength={PERSO_MAX_LENGTH}
+                          value={boxText}
+                          onChange={(e) => setBoxText(e.target.value)}
+                          aria-label="Texte à mettre sur le box"
+                          placeholder="Ex. : Joyeux anniversaire Awa !"
+                          className="w-full px-4 py-3 rounded-xl border border-black/[0.12] bg-white text-base sm:text-sm text-[#0a0a0a] placeholder-neutral-400 focus:border-[#D7A12B] focus:outline-none resize-none"
+                        />
+                        <p className="text-[10px] text-neutral-400 text-right">
+                          {boxText.length}/{PERSO_MAX_LENGTH}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {personalizableItems.length > 0 && (
+                  <p className="text-xs text-neutral-500 mb-3 leading-relaxed">
+                    Écrivez ce que vous souhaitez faire inscrire sur chaque article (prénom, date, message…).
+                    Laissez vide pour ne pas personnaliser.
+                  </p>
+                )}
                 <div className="space-y-3">
                   {personalizableItems.map((item) => {
                     const inputId = `perso-${item.item_id}`;

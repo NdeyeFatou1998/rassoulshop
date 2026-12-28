@@ -107,6 +107,9 @@ export default function AdminGiftBoxes() {
   const emptyForm = {
     name: "", description: "", price: "", image: "", active: true,
     is_customizable: false,
+    // Texte que le client peut faire inscrire sur le box : désactivé par défaut
+    allow_text: false,
+    text_price: "",
     // Boîte VIP imposée (id produit catégorie « boites-vip ») — "" = au choix du client
     vip_product_id: "",
     // Voir newItem() : articles inclus (selectedItems) et articles en option (addons)
@@ -180,6 +183,8 @@ export default function AdminGiftBoxes() {
       image: box.image || "",
       active: box.active,
       is_customizable: box.is_customizable || false,
+      allow_text: Boolean(box.allow_text),
+      text_price: box.text_price ? String(box.text_price) : "",
       vip_product_id: box.vip_product_id ? String(box.vip_product_id) : "",
       selectedItems: (box.items || []).map(itemFromApi),
       addons: (box.addons || []).map(itemFromApi),
@@ -217,12 +222,11 @@ export default function AdminGiftBoxes() {
       removeItem(exists.key);
       return;
     }
-    const product = products.find((p) => p.id === productId);
     setForm((prev) => ({
       ...prev,
       selectedItems: [
         ...prev.selectedItems,
-        newItem({ product_id: productId, is_personalizable: Boolean(product?.is_personalizable) }),
+        newItem({ product_id: productId }),
       ],
     }));
   }
@@ -319,6 +323,8 @@ export default function AdminGiftBoxes() {
       image: form.image || null,
       active: form.active,
       is_customizable: form.is_customizable,
+      allow_text: form.allow_text,
+      text_price: form.allow_text ? parseInt(form.text_price, 10) || 0 : 0,
       vip_product_id: form.vip_product_id ? Number(form.vip_product_id) : null,
     };
     const allItems = [...form.selectedItems, ...form.addons];
@@ -815,6 +821,35 @@ export default function AdminGiftBoxes() {
                     <option value="false">Inactif</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Texte du client sur le box, comme pour les produits */}
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 py-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.allow_text}
+                    onChange={(e) => setForm({ ...form, allow_text: e.target.checked })}
+                    className="w-4 h-4 accent-[#D7A12B]"
+                  />
+                  <span className="text-sm text-[#0a0a0a]">Le client peut écrire un texte sur le box</span>
+                </label>
+                {form.allow_text && (
+                  <div>
+                    <label htmlFor="box-text-price" className="admin-label">
+                      Supplément pour le texte (FCFA)
+                    </label>
+                    <input
+                      id="box-text-price"
+                      type="number"
+                      min="0"
+                      value={form.text_price}
+                      onChange={(e) => setForm({ ...form, text_price: e.target.value })}
+                      placeholder="0 = offert"
+                      className="admin-input"
+                    />
+                  </div>
+                )}
               </div>
 
               {/* ---- Sélection des articles ---- */}
